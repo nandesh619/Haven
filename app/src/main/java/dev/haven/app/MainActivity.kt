@@ -341,8 +341,8 @@ class MainActivity : Activity() {
                 if (snapshot != null) {
                     val progress = (snapshot.progress() * 1000).toInt().coerceIn(0, 1000)
                     val error = snapshot.errorCode()
-                    val errorText = if (error.isError()) "\nTorrent error: \${error.message()}" else ""
-                    val report = "TORRENT STATUS\nName: $torrentName\nState: \${snapshot.state()}\nProgress: \${"%.1f".format(java.util.Locale.US, snapshot.progress() * 100.0)}%\nDownloaded: \${formatBytes(snapshot.totalDone())} / \${formatBytes(snapshot.totalWanted())}\nDownload: \${formatRate(snapshot.downloadRate().toLong())}\nUpload: \${formatRate(snapshot.uploadRate().toLong())}\nConnected peers: \${snapshot.numPeers()} (connections: \${snapshot.numConnections()})\nSeeds connected: \${snapshot.numSeeds()}\nPeers known: \${snapshot.listPeers()} (seeds known: \${snapshot.listSeeds()})\nTracker: \${snapshot.currentTracker().ifBlank { "waiting for announce / no working tracker yet" }}$errorText"
+                    val errorText = if (error.isError()) "\nTorrent error: ${error.message()}" else ""
+                    val report = "TORRENT STATUS\nName: $torrentName\nState: ${snapshot.state()}\nProgress: ${"%.1f".format(java.util.Locale.US, snapshot.progress() * 100.0)}%\nDownloaded: ${formatBytes(snapshot.totalDone())} / ${formatBytes(snapshot.totalWanted())}\nDownload: ${formatRate(snapshot.downloadRate().toLong())}\nUpload: ${formatRate(snapshot.uploadRate().toLong())}\nConnected peers: ${snapshot.numPeers()} (connections: ${snapshot.numConnections()})\nSeeds connected: ${snapshot.numSeeds()}\nPeers known: ${snapshot.listPeers()} (seeds known: ${snapshot.listSeeds()})\nTracker: ${snapshot.currentTracker().ifBlank { "waiting for announce / no working tracker yet" }}$errorText"
                     runOnUiThread {
                         if (!isFinishing && statusPolling) {
                             progressBar.progress = progress
@@ -355,7 +355,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun formatRate(bytesPerSecond: Long): String = "\${formatBytes(bytesPerSecond)}/s"
+    private fun formatRate(bytesPerSecond: Long): String = "${formatBytes(bytesPerSecond)}/s"
 
     private fun formatBytes(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"
