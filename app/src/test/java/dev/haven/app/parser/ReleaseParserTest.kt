@@ -49,6 +49,13 @@ class ReleaseParserTest {
         assertNull(result.quality)
     }
 
+    @Test fun doesNotTreatBareHyphenatedTitleAsReleaseGroup() {
+        val result = parser.parse("Spider-Man")
+        assertEquals("Spider-Man", result.title)
+        assertNull(result.releaseGroup)
+        assertEquals(ReleaseKind.UNKNOWN, result.kind)
+    }
+
     @Test fun handlesEmptyInput() {
         val result = parser.parse("  ")
         assertEquals("", result.title)
