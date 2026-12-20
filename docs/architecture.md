@@ -17,7 +17,9 @@ Haven is a native Android application hosting personal-server capabilities on on
 
 Android is not a general-purpose init system. A foreground service with a user-visible notification can improve long-running work but cannot guarantee permanent process survival. Haven must persist recoverable state, expose explicit lifecycle and health status, use WorkManager for deferrable work, use foreground services only for eligible user-noticeable ongoing work, recover after process death and reboot without restart loops, and report battery, permission and storage restrictions.
 
-Do not add a boot receiver or foreground service until the workload and Android foreground-service type are defined.
+Torrent recovery must persist the .torrent metadata, save path and user control state. Re-adding a torrent is not equivalent to validated fast-resume data: verify libtorrent's file recheck and fast-resume alert handling before claiming reliable crash recovery. The session currently belongs to the Activity; move it to a foreground service before claiming dependable background downloads.
+
+Do not add a boot receiver until recovery behaviour and user consent are defined.
 
 ## Storage
 
