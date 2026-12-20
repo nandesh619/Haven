@@ -21,7 +21,12 @@ data class CardigannDefinition(
     val rowSelector: String?,
     val fields: Map<String, Map<String, Any?>>,
     val downloadSelectors: List<Map<String, Any?>>,
-    val unsupportedFeatures: List<String> = emptyList()
+    val unsupportedFeatures: List<String> = emptyList(),
+    val responseTypes: List<String> = emptyList(),
+    val rowAttribute: String? = null,
+    val searchHeaderNames: List<String> = emptyList(),
+    val settingNames: List<String> = emptyList(),
+    val requiresLogin: Boolean = false
 )
 
 class CardigannDefinitionParser(
@@ -63,7 +68,8 @@ class CardigannDefinitionParser(
 
         val search = root["search"] as? Map<*, *>
             ?: throw IllegalArgumentException("Definition is missing the search section.")
-        val paths = (search["paths"] as? List<*>).orEmpty().mapNotNull { item ->
+        val pathEntries = (search["paths"] as? List<*>).orEmpty()
+        val paths = pathEntries.mapNotNull { item ->
             when (item) {
                 is String -> item
                 is Map<*, *> -> item["path"]?.toString()
@@ -72,12 +78,19 @@ class CardigannDefinitionParser(
         }.map(String::trim).filter(String::isNotEmpty)
         require(paths.isNotEmpty()) { "Definition has no search paths." }
 
+        val responseTypes = pathEntries.mapNotNull { item ->
+            val path = item as? Map<*, *> ?: return@mapNotNull null
+            val response = path["response"] as? Map<*, *> ?: return@mapNotNull null
+            response["type"]?.toString()?.lowercase()
+        }.distinct()
+
         val inputs = (search["inputs"] as? Map<*, *>).orEmpty().mapNotNull { (key, value) ->
             if (key == null || value == null) null else key.toString() to value.toString()
         }.toMap()
 
         val rows = search["rows"] as? Map<*, *>
         val rowSelector = rows?.get("selector")?.toString()?.takeIf(String::isNotBlank)
+        val rowAttribute = rows?.get("attribute")?.toString()?.takeIf(String::isNotBlank)
         val fields = (search["fields"] as? Map<*, *>).orEmpty().mapNotNull { (key, value) ->
             val field = value as? Map<*, *> ?: return@mapNotNull null
             key?.toString()?.let { it to field.entries.associate { entry ->
@@ -90,19 +103,26 @@ class CardigannDefinitionParser(
             .mapNotNull { it as? Map<*, *> }
             .map { item -> item.entries.associate { it.key.toString() to it.value } }
 
+        val headers = (search["headers"] as? Map<*, *>).keys
+            .mapNotNull { it?.toString() }.sorted()
+        val settings = (root["settings"] as? List<*>).orEmpty()
+            .mapNotNull { (it as? Map<*, *>)?.get("name")?.toString() }
+        val hasLogin = root["login"] is Map<*, *>
+
         val unsupported = buildList {
             if (search["inputs"] !is Map<*, *> && search["inputs"] != null) add("non-map search inputs")
-            if (search["rows"] != null && rowSelector == null) add("rows without a selector")
+            if (search["rows"] != null && rowSelector == null && rowAttribute == null) add("rows without a selector or attribute")
             if (search["fields"] !is Map<*, *>) add("missing or unsupported search fields")
             if (search["keywordsfilters"] != null) add("keywordsfilters")
-            if (search["headers"] != null) add("custom search headers")
-            if (search["headers"] == null && root["login"] != null) add("login flow")
-            if (search["inputs"] is Map<*, *> && inputs.values.any { "{{" in it }) {
-                add("templated search inputs require the template evaluator")
-            }
+            if (headers.isNotEmpty()) add("custom search headers")
+            if (hasLogin) add("login flow")
+            if (inputs.values.any { "{{" in it }) add("templated search inputs require the template evaluator")
             if (paths.any { "{{" in it }) add("templated search paths require the template evaluator")
             if (fields.values.any { field -> field.values.any { it is List<*> } }) {
                 add("field filters require the filter pipeline")
+            }
+            if (fields.values.any { field -> field["selector"]?.toString()?.contains(Regex("""\[[^]]+\]""")) == true }) {
+                add("nested JSON/array field selectors")
             }
         }.distinct()
 
@@ -118,7 +138,12 @@ class CardigannDefinitionParser(
             rowSelector = rowSelector,
             fields = fields,
             downloadSelectors = downloadSelectors,
-            unsupportedFeatures = unsupported
+            unsupportedFeatures = unsupported,
+            responseTypes = responseTypes,
+            rowAttribute = rowAttribute,
+            searchHeaderNames = headers,
+            settingNames = settings,
+            requiresLogin = hasLogin
         )
     }
 

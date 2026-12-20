@@ -28,6 +28,7 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [x] Add safe Cardigann YAML parsing for the v11 definition shape.
 - [x] Extract definition metadata, search paths, inputs, rows, fields and download selectors.
 - [x] Enforce definition size, alias, duplicate-key and nesting limits.
+- [x] Extract per-path response types, JSON row attributes, request header names, settings and login requirements from real v11 definition shapes.
 - [ ] Implement bounded template evaluation for common Cardigann expressions.
 - [ ] Implement HTML parsing, selectors and the first safe filter set.
 - [ ] Add remote definition catalogue and update/cache mechanism.
