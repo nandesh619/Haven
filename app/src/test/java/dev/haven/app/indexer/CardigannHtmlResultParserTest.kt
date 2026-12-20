@@ -33,7 +33,7 @@ class CardigannHtmlResultParserTest {
     }
 
     @Test fun recognizesMagnetLinks() {
-        val html = """<table class="results"><tr><a class="title">Test</a><a class="download" href="magnet:?xt=urn:btih:abc">Magnet</a></tr></table>"""
+        val html = """<table class="results"><tr><td><a class="title">Test</a><a class="download" href="magnet:?xt=urn:btih:abc">Magnet</a></td></tr></table>"""
         assertEquals("magnet:?xt=urn:btih:abc", parser.parse(html, "https://example.org", definition).single().magnetUrl)
     }
 
