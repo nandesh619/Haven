@@ -32,7 +32,7 @@ The goal is to turn one Android tablet into a self-contained home server for med
 
 ## Current status
 
-This repository starts with the architecture, engineering constraints and development plan. The first implementation milestone is a buildable Android shell and a tested, standalone release parser. Features will be added in small, verifiable steps.
+This repository now contains the architecture, engineering constraints, Android application shell, first-pass release parser, initial quality evaluator and JVM unit tests. GitHub Actions is building and testing the project. Features will be added in small, verifiable steps.
 
 See [Architecture](docs/architecture.md), [Roadmap](docs/roadmap.md), [Parser specification](docs/parser-specification.md) and [Development](docs/development.md).
 
