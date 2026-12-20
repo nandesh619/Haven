@@ -24,11 +24,13 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] Add property-based and regression tests.
 
 ## M3 — Indexer interoperability
-- [ ] Torznab capability discovery.
-- [ ] Movie, TV and general search requests.
-- [ ] Safe RSS/XML parsing with size and time limits.
-- [ ] Normalise categories, identifiers, magnet/download links and swarm metadata.
-- [ ] Test against local fixtures before live indexers.
+- [x] Implement initial native Torznab search client and normalized result model.
+- [x] Add bounded response handling and secure XML parser settings.
+- [x] Add JVM fixtures for parsing and validation.
+- [ ] Add Torznab capability discovery.
+- [ ] Add indexer catalog and user-managed indexer settings.
+- [ ] Add concurrent multi-indexer search and result aggregation.
+- [ ] Validate adapters against lawful public indexer endpoints.
 
 ## M4 — Library and metadata
 - [ ] Movie and series models with Room persistence.
