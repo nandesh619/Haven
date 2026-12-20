@@ -62,9 +62,13 @@ class LibraryReconciler {
             if (!matched) {
                 val candidate = movies.firstOrNull { movie ->
                     val title = normalize(movie.title)
-                    title.isNotBlank() &&
-                        (normal == title ||
-                            (movie.year != null && normal == normalize("${movie.title} ${movie.year}")))
+                    if (title.isBlank()) return@firstOrNull false
+                    if (normal == title) return@firstOrNull true
+                    if (movie.year == null) return@firstOrNull false
+                    val expected = normalize("${movie.title} ${movie.year}")
+                    if (normal == expected) return@firstOrNull true
+                    val remainder = normal.removePrefix("$expected").trim()
+                    normal.startsWith("$expected ") && RELEASE_MARKER.containsMatchIn(remainder)
                 }
                 if (candidate != null) {
                     availableMovies += candidate.id
@@ -92,5 +96,6 @@ class LibraryReconciler {
 
     private companion object {
         val EPISODE_TOKEN = Regex("(?i)S(\\d{1,2})E(\\d{1,3})")
+        val RELEASE_MARKER = Regex("(?i)(?:^| )(?:480p|576p|720p|1080p|2160p|4k|bluray|blu-ray|web[- ]?dl|webrip|hdtv|remux|x264|x265|hevc|av1)(?: |$)")
     }
 }
