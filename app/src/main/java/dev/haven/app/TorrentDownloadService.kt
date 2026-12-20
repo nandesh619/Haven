@@ -11,11 +11,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import com.frostwire.jlibtorrent.SessionManager
-import com.frostwire.jlibtorrent.TorrentHandle
-import com.frostwire.jlibtorrent.TorrentInfo
-import com.frostwire.jlibtorrent.TorrentFlags
-import java.io.File
 import java.util.Locale
 
 class TorrentDownloadService : Service() {
@@ -32,101 +27,63 @@ class TorrentDownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PAUSE -> {
-                torrentHandle?.let { runCatching { it.pause() } }
-                getSharedPreferences("haven_download_state", Context.MODE_PRIVATE).edit().putString("control_state", "PAUSED").apply()
-            }
-            ACTION_RESUME -> {
-                torrentHandle?.let { runCatching { it.resume() } }
-                getSharedPreferences("haven_download_state", Context.MODE_PRIVATE).edit().putString("control_state", "DOWNLOADING").apply()
-            }
+            ACTION_PAUSE_ALL -> TorrentRepository.all().forEach { runCatching { TorrentRepository.control(this, it.id, "PAUSE") } }
+            ACTION_RESUME_ALL -> TorrentRepository.all().forEach { runCatching { TorrentRepository.control(this, it.id, "RESUME") } }
         }
-        if (torrentHandle == null && intent?.action == null) restorePersistedTorrent()
+        if (intent?.action == null) runCatching { TorrentRepository.restore(this) }
         refreshNotification()
         return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
-        instance = null
-        super.onDestroy()
-    }
+    override fun onDestroy() { handler.removeCallbacksAndMessages(null); instance = null; super.onDestroy() }
 
     private val notificationRefresh = object : Runnable {
-        override fun run() {
-            refreshNotification()
-            handler.postDelayed(this, 1000L)
-        }
-    }
-
-
-    private fun restorePersistedTorrent() {
-        runCatching {
-            val prefs = getSharedPreferences("haven_download_state", Context.MODE_PRIVATE)
-            val path = prefs.getString("torrent_path", null) ?: return
-            val file = File(path)
-            if (!file.isFile) return
-            val info = TorrentInfo(file)
-            try {
-                val manager = ensureSession()
-                val destination = File(getExternalFilesDir(null) ?: filesDir, "downloads").apply { mkdirs() }
-                val handle = manager.find(info) ?: run {
-                    manager.download(info, destination)
-                    manager.find(info)
-                } ?: return
-                handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
-                val previous = prefs.getString("control_state", "DOWNLOADING") ?: "DOWNLOADING"
-                if (previous == "PAUSED" || previous.startsWith("STOPPED")) handle.pause()
-                publish(handle, prefs.getString("torrent_name", info.name()) ?: info.name())
-            } finally {
-                info.close()
-            }
-        }
+        override fun run() { refreshNotification(); handler.postDelayed(this, 1500L) }
     }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "Haven downloads", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Active torrent download progress and controls"
+            channel.description = "Combined progress for active Haven torrent downloads"
             notifications.createNotificationChannel(channel)
         }
     }
 
     private fun buildNotification(): Notification {
-        val status = runCatching { torrentHandle?.status() }.getOrNull()
-        val progress = status?.let { (it.progress() * 100).toInt().coerceIn(0, 100) } ?: 0
-        val title = torrentName.ifBlank { "Haven download service" }
-        val detail = if (status == null) "Download service is ready" else
-            "$progress% • ↓ ${formatRate(status.downloadRate().toLong())} • ${status.numPeers()} peers"
+        val entries = TorrentRepository.all()
+        val active = entries.filter { it.state == "DOWNLOADING" }
+        val total = entries.sumOf { runCatching { it.handle.status().totalWanted() }.getOrDefault(0L) }
+        val done = entries.sumOf { runCatching { it.handle.status().totalDone() }.getOrDefault(0L) }
+        val speed = active.sumOf { runCatching { it.handle.status().downloadRate().toLong() }.getOrDefault(0L) }
+        val progress = if (total > 0L) ((done.toDouble() / total) * 100.0).toInt().coerceIn(0, 100) else 0
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val pause = Notification.Action.Builder(android.R.drawable.ic_media_pause, "Pause", actionIntent(ACTION_PAUSE)).build()
-        val resume = Notification.Action.Builder(android.R.drawable.ic_media_play, "Resume", actionIntent(ACTION_RESUME)).build()
+        val pause = Notification.Action.Builder(android.R.drawable.ic_media_pause, "Pause all", actionIntent(ACTION_PAUSE_ALL)).build()
+        val resume = Notification.Action.Builder(android.R.drawable.ic_media_play, "Resume all", actionIntent(ACTION_RESUME_ALL)).build()
+        val detail = if (entries.isEmpty()) "No active torrents" else
+            "${entries.size} torrents • ${active.size} downloading • ↓ ${formatRate(speed)}"
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(title)
+            .setContentTitle("Haven downloads")
             .setContentText(detail)
+            .setStyle(Notification.BigTextStyle().bigText(detail + if (total > 0) "\nCombined progress: $progress%" else ""))
             .setContentIntent(open)
-            .setOngoing(status != null)
+            .setOngoing(entries.isNotEmpty())
             .setOnlyAlertOnce(true)
-            .setProgress(100, progress, status == null)
-            .addAction(pause)
-            .addAction(resume)
-            .build()
+            .setProgress(100, progress, total == 0L && entries.isNotEmpty())
+            .addAction(pause).addAction(resume).build()
     }
 
     private fun actionIntent(action: String): PendingIntent =
-        PendingIntent.getService(this, if (action == ACTION_PAUSE) 2 else 3,
+        PendingIntent.getService(this, if (action == ACTION_PAUSE_ALL) 2 else 3,
             Intent(this, TorrentDownloadService::class.java).setAction(action),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun formatRate(bytes: Long): String {
         if (bytes < 1024) return "$bytes B/s"
         val units = arrayOf("KiB", "MiB", "GiB")
-        var value = bytes.toDouble()
-        var index = -1
+        var value = bytes.toDouble(); var index = -1
         do { value /= 1024.0; index++ } while (value >= 1024 && index < units.lastIndex)
         return String.format(Locale.US, "%.1f %s/s", value, units[index])
     }
@@ -134,40 +91,17 @@ class TorrentDownloadService : Service() {
     companion object {
         private const val CHANNEL_ID = "haven_downloads"
         private const val NOTIFICATION_ID = 4101
-        private const val ACTION_PAUSE = "dev.haven.app.action.PAUSE"
-        private const val ACTION_RESUME = "dev.haven.app.action.RESUME"
+        private const val ACTION_PAUSE_ALL = "dev.haven.app.action.PAUSE_ALL"
+        private const val ACTION_RESUME_ALL = "dev.haven.app.action.RESUME_ALL"
         @Volatile private var instance: TorrentDownloadService? = null
-        @Volatile var sessionManager: SessionManager? = null
-            private set
-        @Volatile var torrentHandle: TorrentHandle? = null
-            private set
-        @Volatile var torrentName: String = ""
 
         fun start(context: Context) {
             val intent = Intent(context, TorrentDownloadService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
         }
-
-        @Synchronized fun ensureSession(): SessionManager =
-            sessionManager ?: SessionManager().also { it.start(); sessionManager = it }
-
-        fun publish(handle: TorrentHandle, name: String) {
-            torrentHandle = handle
-            torrentName = name
-            refreshNotification()
-        }
-
-        fun clearTorrent() {
-            torrentHandle = null
-            torrentName = ""
-            refreshNotification()
-        }
-
         fun refreshNotification() {
-            instance?.let { service ->
-                runCatching { service.notifications.notify(NOTIFICATION_ID, service.buildNotification()) }
-            }
+            instance?.let { service -> runCatching { service.notifications.notify(NOTIFICATION_ID, service.buildNotification()) } }
         }
     }
 }
