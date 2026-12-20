@@ -20,6 +20,15 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var output: TextView
     private lateinit var loadTorrentButton: Button
+    private lateinit var startButton: Button
+    private lateinit var pauseButton: Button
+    private lateinit var resumeButton: Button
+    private lateinit var stopButton: Button
+    private lateinit var removeButton: Button
+    private var sessionManager: SessionManager? = null
+    private var torrentHandle: com.frostwire.jlibtorrent.TorrentHandle? = null
+    private var savedTorrentFile: File? = null
+    private var torrentName: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,6 +64,36 @@ class MainActivity : Activity() {
             setOnClickListener { openTorrentPicker() }
         }
         content.addView(loadTorrentButton)
+        startButton = Button(this).apply {
+            text = "Start download"
+            isEnabled = false
+            setOnClickListener { startDownload() }
+        }
+        pauseButton = Button(this).apply {
+            text = "Pause"
+            isEnabled = false
+            setOnClickListener { changeTorrentState("Paused") { it.pause() } }
+        }
+        resumeButton = Button(this).apply {
+            text = "Resume"
+            isEnabled = false
+            setOnClickListener { changeTorrentState("Downloading") { it.resume() } }
+        }
+        stopButton = Button(this).apply {
+            text = "Stop (keep data)"
+            isEnabled = false
+            setOnClickListener { changeTorrentState("Stopped — data kept") { it.pause() } }
+        }
+        removeButton = Button(this).apply {
+            text = "Remove torrent"
+            isEnabled = false
+            setOnClickListener { confirmRemoveTorrent() }
+        }
+        content.addView(startButton)
+        content.addView(pauseButton)
+        content.addView(resumeButton)
+        content.addView(stopButton)
+        content.addView(removeButton)
         output = TextView(this).apply {
             textSize = 13f
             setPadding(0, 20, 0, 0)
@@ -89,13 +128,14 @@ class MainActivity : Activity() {
             return
         }
         loadTorrentButton.isEnabled = false
-        output.text = "Copying selected torrent into app cache and parsing metadata…"
+        output.text = "Copying selected torrent and parsing metadata…"
         executor.execute {
             val result = inspectTorrent(uri)
             runOnUiThread {
                 if (!isFinishing) {
                     output.text = result
                     loadTorrentButton.isEnabled = true
+                    startButton.isEnabled = savedTorrentFile != null && torrentHandle == null
                 }
             }
         }
@@ -114,8 +154,13 @@ class MainActivity : Activity() {
             if (length > MAX_TORRENT_BYTES) {
                 throw IllegalArgumentException("Torrent file is larger than the 32 MiB safety limit.")
             }
-            val info = TorrentInfo(temporaryTorrent)
+            val persistentFile = File(filesDir, "torrents").apply { mkdirs() }
+            val storedTorrent = File(persistentFile, "selected-" + System.currentTimeMillis() + ".torrent")
+            temporaryTorrent.copyTo(storedTorrent, overwrite = true)
+            val info = TorrentInfo(storedTorrent)
             try {
+                torrentName = info.name()
+                savedTorrentFile = storedTorrent
                 val files = info.files()
                 val report = StringBuilder()
                 report.appendLine("TORRENT METADATA: PARSED")
@@ -136,6 +181,7 @@ class MainActivity : Activity() {
                 }
                 report.appendLine()
                 report.appendLine("RESULT: METADATA PARSE PASSED")
+                report.appendLine("Ready: tap Start download to begin transferring data.")
                 report.toString()
             } finally {
                 info.close()
@@ -144,6 +190,114 @@ class MainActivity : Activity() {
             "TORRENT METADATA: FAILED\n${error.javaClass.simpleName}: ${error.message ?: "No details"}"
         } finally {
             temporaryTorrent.delete()
+        }
+    }
+
+
+    private fun startDownload() {
+        val torrentFile = savedTorrentFile ?: run {
+            output.text = "Select a .torrent file first."
+            return
+        }
+        startButton.isEnabled = false
+        output.text = "Starting native torrent session and adding download…"
+        executor.execute {
+            try {
+                val manager = sessionManager ?: SessionManager().also {
+                    it.start()
+                    sessionManager = it
+                }
+                val info = TorrentInfo(torrentFile)
+                try {
+                    val destination = File(getExternalFilesDir(null) ?: filesDir, "downloads").apply { mkdirs() }
+                    manager.download(info, destination)
+                    val handle = manager.getTorrentHandles().lastOrNull()
+                        ?: throw IllegalStateException("libtorrent did not return an active torrent handle.")
+                    torrentHandle = handle
+                    val status = handle.status()
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            output.text = "DOWNLOAD ADDED\\nName: $torrentName\\nDestination: $destination\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\n\\nUse Pause, Resume, Stop or Remove below. Stop keeps downloaded data."
+                            pauseButton.isEnabled = true
+                            resumeButton.isEnabled = true
+                            stopButton.isEnabled = true
+                            removeButton.isEnabled = true
+                        }
+                    }
+                } finally {
+                    info.close()
+                }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    output.text = "DOWNLOAD START FAILED\\n${error.javaClass.simpleName}: ${error.message ?: "No details"}"
+                    startButton.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun changeTorrentState(label: String, action: (com.frostwire.jlibtorrent.TorrentHandle) -> Unit) {
+        val handle = torrentHandle ?: return
+        listOf(pauseButton, resumeButton, stopButton, removeButton).forEach { it.isEnabled = false }
+        executor.execute {
+            try {
+                action(handle)
+                val status = handle.status()
+                runOnUiThread {
+                    if (!isFinishing) {
+                        output.text = "TORRENT: $label\\nName: $torrentName\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\nDownloaded: ${formatBytes(status.totalDone())}\\n\\nStop pauses transfers and keeps data in this app session. Process-restart resume is not implemented yet."
+                        pauseButton.isEnabled = true
+                        resumeButton.isEnabled = true
+                        stopButton.isEnabled = true
+                        removeButton.isEnabled = true
+                    }
+                }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    output.text = "TORRENT CONTROL FAILED\\n${error.javaClass.simpleName}: ${error.message ?: "No details"}"
+                    pauseButton.isEnabled = true
+                    resumeButton.isEnabled = true
+                    stopButton.isEnabled = true
+                    removeButton.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun confirmRemoveTorrent() {
+        val handle = torrentHandle ?: return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Remove torrent")
+            .setMessage("Keep downloaded files, or delete them too?")
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Keep files") { _, _ -> removeTorrent(handle, false) }
+            .setPositiveButton("Delete files") { _, _ -> removeTorrent(handle, true) }
+            .show()
+    }
+
+    private fun removeTorrent(handle: com.frostwire.jlibtorrent.TorrentHandle, deleteFiles: Boolean) {
+        listOf(pauseButton, resumeButton, stopButton, removeButton, startButton).forEach { it.isEnabled = false }
+        executor.execute {
+            try {
+                val manager = sessionManager ?: throw IllegalStateException("Torrent session is not running.")
+                if (deleteFiles) {
+                    manager.remove(handle, SessionManager.DELETE_FILES)
+                } else {
+                    manager.remove(handle)
+                }
+                torrentHandle = null
+                runOnUiThread {
+                    if (!isFinishing) {
+                        output.text = if (deleteFiles) "Torrent removed and downloaded files deleted." else "Torrent removed. Downloaded files were kept."
+                        startButton.isEnabled = savedTorrentFile != null
+                    }
+                }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    output.text = "REMOVE FAILED\\n${error.javaClass.simpleName}: ${error.message ?: "No details"}"
+                    removeButton.isEnabled = true
+                }
+            }
         }
     }
 
