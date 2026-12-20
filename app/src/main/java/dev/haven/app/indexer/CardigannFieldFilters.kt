@@ -10,7 +10,7 @@ object CardigannFieldFilters {
     private const val MAX_FILTER_PATTERN = 256
     private val SUPPORTED_FILTERS = setOf(
         "trim", "lowercase", "lower", "uppercase", "upper",
-        "replace", "split", "prepend", "append"
+        "replace", "re_replace", "split", "prepend", "append"
     )
     // Rejects obvious catastrophic-backtracking patterns like "(a+)+" or "(.*)*".
     private val NESTED_QUANTIFIER = Regex("""\([^)]*[+*][^)]*\)[+*]""")
@@ -30,7 +30,7 @@ object CardigannFieldFilters {
                 "trim" -> current.trim()
                 "lowercase", "lower" -> current.lowercase(Locale.ROOT)
                 "uppercase", "upper" -> current.uppercase(Locale.ROOT)
-                "replace" -> {
+                "replace", "re_replace" -> {
                     require(args.size >= 2) { "replace filter requires pattern and replacement." }
                     val pattern = args[0].toString()
                     require(pattern.length <= MAX_FILTER_PATTERN) { "Filter pattern is too long." }
