@@ -333,7 +333,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(statusUpdateRunnable)
     }
 
-    private val statusUpdateRunnable = object : Runnable {
+    private val statusUpdateRunnable: Runnable = object : Runnable {
         override fun run() {
             if (!statusPolling || isFinishing) return
             executor.execute {
