@@ -13,6 +13,9 @@ import android.os.IBinder
 import android.os.Looper
 import com.frostwire.jlibtorrent.SessionManager
 import com.frostwire.jlibtorrent.TorrentHandle
+import com.frostwire.jlibtorrent.TorrentInfo
+import com.frostwire.jlibtorrent.TorrentFlags
+import java.io.File
 import java.util.Locale
 
 class TorrentDownloadService : Service() {
@@ -32,6 +35,7 @@ class TorrentDownloadService : Service() {
             ACTION_PAUSE -> torrentHandle?.let { runCatching { it.pause() } }
             ACTION_RESUME -> torrentHandle?.let { runCatching { it.resume() } }
         }
+        if (torrentHandle == null && intent?.action == null) restorePersistedTorrent()
         refreshNotification()
         return START_STICKY
     }
@@ -48,6 +52,31 @@ class TorrentDownloadService : Service() {
         override fun run() {
             refreshNotification()
             handler.postDelayed(this, 1000L)
+        }
+    }
+
+
+    private fun restorePersistedTorrent() {
+        runCatching {
+            val prefs = getSharedPreferences("haven_download_state", Context.MODE_PRIVATE)
+            val path = prefs.getString("torrent_path", null) ?: return
+            val file = File(path)
+            if (!file.isFile) return
+            val info = TorrentInfo(file)
+            try {
+                val manager = ensureSession()
+                val destination = File(getExternalFilesDir(null) ?: filesDir, "downloads").apply { mkdirs() }
+                val handle = manager.find(info) ?: run {
+                    manager.download(info, destination)
+                    manager.find(info)
+                } ?: return
+                handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
+                val previous = prefs.getString("control_state", "DOWNLOADING") ?: "DOWNLOADING"
+                if (previous == "PAUSED" || previous.startsWith("STOPPED")) handle.pause()
+                publish(handle, prefs.getString("torrent_name", info.name()) ?: info.name())
+            } finally {
+                info.close()
+            }
         }
     }
 
