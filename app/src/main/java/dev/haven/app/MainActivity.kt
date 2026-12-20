@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.frostwire.jlibtorrent.LibTorrent
 import com.frostwire.jlibtorrent.SessionManager
+import com.frostwire.jlibtorrent.SessionHandle
 import com.frostwire.jlibtorrent.TorrentInfo
 import java.io.File
 import java.util.concurrent.Executors
@@ -281,7 +282,7 @@ class MainActivity : Activity() {
             try {
                 val manager = sessionManager ?: throw IllegalStateException("Torrent session is not running.")
                 if (deleteFiles) {
-                    manager.remove(handle, SessionManager.DELETE_FILES)
+                    manager.remove(handle, SessionHandle.DELETE_FILES)
                 } else {
                     manager.remove(handle)
                 }
