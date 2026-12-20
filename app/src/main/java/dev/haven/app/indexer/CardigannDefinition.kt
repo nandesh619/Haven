@@ -103,7 +103,7 @@ class CardigannDefinitionParser(
             .mapNotNull { it as? Map<*, *> }
             .map { item -> item.entries.associate { it.key.toString() to it.value } }
 
-        val headers = (search["headers"] as? Map<*, *>).keys
+        val headers = (search["headers"] as? Map<*, *>).orEmpty().keys
             .mapNotNull { it?.toString() }.sorted()
         val settings = (root["settings"] as? List<*>).orEmpty()
             .mapNotNull { (it as? Map<*, *>)?.get("name")?.toString() }
