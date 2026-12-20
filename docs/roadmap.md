@@ -23,12 +23,18 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] Add size/runtime evaluation and explainable rejection reasons.
 - [ ] Add property-based and regression tests.
 
-## M3 — Indexer interoperability
-- [ ] Torznab capability discovery.
-- [ ] Movie, TV and general search requests.
-- [ ] Safe RSS/XML parsing with size and time limits.
-- [ ] Normalise categories, identifiers, magnet/download links and swarm metadata.
-- [ ] Test against local fixtures before live indexers.
+## M3 — Native indexer engine
+- [x] Keep existing Torznab client and optional Prowlarr import.
+- [x] Add safe Cardigann YAML parsing for the v11 definition shape.
+- [x] Extract definition metadata, search paths, inputs, rows, fields and download selectors.
+- [x] Enforce definition size, alias, duplicate-key and nesting limits.
+- [x] Extract per-path response types, JSON row attributes, request header names, settings and login requirements from real v11 definition shapes.
+- [ ] Implement bounded template evaluation for common Cardigann expressions.
+- [ ] Implement HTML parsing, selectors and the first safe filter set.
+- [ ] Add remote definition catalogue and update/cache mechanism.
+- [ ] Add native indexer browser, enable/disable and test controls.
+- [ ] Add bounded concurrent search, result aggregation and deduplication.
+- [ ] Validate compatible adapters against lawful public indexer endpoints.
 
 ## M4 — Library and metadata
 - [ ] Movie and series models with Room persistence.
@@ -37,9 +43,15 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] SAF-granted removable-storage support.
 
 ## M5 — Download subsystem
-- [ ] Evaluate native Android libraries and licensing.
-- [ ] Queue, pause/resume, retry and integrity reporting.
-- [ ] Validate background execution and storage on the tablet.
+- [x] Evaluate native Android libraries and licensing (jlibtorrent Android ARM64 spike).
+- [x] Import .torrent metadata and start real transfers.
+- [x] Add pause, resume, stop and remove controls; validate live transfers on stock ARM64 Android.
+- [x] Persist selected torrent metadata and last control state; re-add the torrent on app relaunch (initial recovery implementation).
+- [ ] Verify partial-data recheck and recovery after force-stop/process death on device.
+- [ ] Persist libtorrent fast-resume data and handle resume alerts safely.
+- [ ] Move the session into a correctly typed Android foreground service.
+- [ ] Validate notification, background execution, battery restrictions and reboot recovery.
+- [ ] Validate removable-storage destinations and disconnection/reconnection on the Realme Pad.
 
 ## M6 — Streaming
 - [ ] Evaluate Android-native HTTP serving and playback components.
@@ -54,5 +66,4 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] Security review and recovery procedure.
 
 ## Initial non-goals
-
 Multi-device compatibility, public cloud accounts, subscriptions, Play Store distribution, Docker/Linux userspace, transcoding and remote access enabled by default.
