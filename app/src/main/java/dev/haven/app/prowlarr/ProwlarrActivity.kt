@@ -51,9 +51,10 @@ class ProwlarrActivity : Activity() {
     }
 
     private fun connect() {
+        val api = runCatching { client() }.getOrElse { status.text = it.message ?: "Invalid settings"; return }
         status.text = "Connecting…"
         worker.execute {
-            val result = runCatching { client().testConnection() }
+            val result = runCatching { api.testConnection() }
             runOnUiThread {
                 result.onSuccess { status.text = "Connected. " + it.size + " indexers; " + it.count { indexer -> indexer.enabled } + " enabled." }
                     .onFailure { status.text = "Connection failed: " + (it.message ?: "Unknown error") }
@@ -64,9 +65,10 @@ class ProwlarrActivity : Activity() {
     private fun search() {
         val term = query.text.toString().trim()
         if (term.isBlank()) { query.error = "Enter a search term"; return }
+        val api = runCatching { client() }.getOrElse { status.text = it.message ?: "Invalid settings"; return }
         status.text = "Searching…"
         worker.execute {
-            val result = runCatching { client().search(term) }
+            val result = runCatching { api.search(term) }
             runOnUiThread {
                 result.onSuccess { showResults(it) }
                     .onFailure { status.text = "Search failed: " + (it.message ?: "Unknown error") }
