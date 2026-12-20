@@ -33,7 +33,7 @@ class MainActivity : Activity() {
     private lateinit var resumeButton: Button
     private lateinit var stopButton: Button
     private lateinit var removeButton: Button
-    private var sessionManager: SessionManager? = null
+    private val sessionManager: SessionManager? get() = TorrentDownloadService.sessionManager
     private var torrentHandle: com.frostwire.jlibtorrent.TorrentHandle? = null
     private var savedTorrentFile: File? = null
     private var torrentName: String = ""
@@ -227,10 +227,8 @@ class MainActivity : Activity() {
         output.text = "Starting native torrent session and adding download…"
         executor.execute {
             try {
-                val manager = sessionManager ?: SessionManager().also {
-                    it.start()
-                    sessionManager = it
-                }
+                TorrentDownloadService.start(this)
+                val manager = TorrentDownloadService.ensureSession()
                 val info = TorrentInfo(torrentFile)
                 try {
                     val destination = File(getExternalFilesDir(null) ?: filesDir, "downloads").apply { mkdirs() }
@@ -244,6 +242,7 @@ class MainActivity : Activity() {
                     // A newly added torrent is not auto-managed; explicitly resume it so Start works.
                     handle.resume()
                     torrentHandle = handle
+                    TorrentDownloadService.publish(handle, torrentName)
                     controlState = "DOWNLOADING"
                     persistTorrentState("DOWNLOADING")
                     val status = handle.status()
@@ -276,6 +275,7 @@ class MainActivity : Activity() {
         executor.execute {
             try {
                 action(handle)
+                TorrentDownloadService.refreshNotification()
                 controlState = label.uppercase(java.util.Locale.US)
                 persistTorrentState(controlState)
                 val status = handle.status()
@@ -322,6 +322,7 @@ class MainActivity : Activity() {
                     manager.remove(handle)
                 }
                 torrentHandle = null
+                TorrentDownloadService.clearTorrent()
                 controlState = "REMOVED"
                 getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit().clear().apply()
                 stopStatusUpdates()
@@ -366,7 +367,8 @@ class MainActivity : Activity() {
         startButton.isEnabled = false
         executor.execute {
             try {
-                val manager = sessionManager ?: SessionManager().also { it.start(); sessionManager = it }
+                TorrentDownloadService.start(this)
+                val manager = TorrentDownloadService.ensureSession()
                 val info = TorrentInfo(file)
                 try {
                     val destination = File(getExternalFilesDir(null) ?: filesDir, "downloads").apply { mkdirs() }
@@ -376,6 +378,7 @@ class MainActivity : Activity() {
                     handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
                     if (previousState == "PAUSED" || previousState.startsWith("STOPPED")) handle.pause()
                     torrentHandle = handle
+                    TorrentDownloadService.publish(handle, torrentName)
                     controlState = when {
                         previousState == "PAUSED" -> "PAUSED"
                         previousState.startsWith("STOPPED") -> "STOPPED — DATA KEPT"
@@ -505,7 +508,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopStatusUpdates()
-        executor.shutdownNow()
+        executor.shutdown()
         super.onDestroy()
     }
 
