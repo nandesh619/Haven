@@ -32,8 +32,14 @@ class TorrentDownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PAUSE -> torrentHandle?.let { runCatching { it.pause() } }
-            ACTION_RESUME -> torrentHandle?.let { runCatching { it.resume() } }
+            ACTION_PAUSE -> {
+                torrentHandle?.let { runCatching { it.pause() } }
+                getSharedPreferences("haven_download_state", Context.MODE_PRIVATE).edit().putString("control_state", "PAUSED").apply()
+            }
+            ACTION_RESUME -> {
+                torrentHandle?.let { runCatching { it.resume() } }
+                getSharedPreferences("haven_download_state", Context.MODE_PRIVATE).edit().putString("control_state", "DOWNLOADING").apply()
+            }
         }
         if (torrentHandle == null && intent?.action == null) restorePersistedTorrent()
         refreshNotification()
