@@ -34,7 +34,12 @@ class ReleaseParser {
         val hasMetadataMarker = listOf(
             episodePattern, seasonPattern, yearPattern, qualityPattern, sourcePattern, codecPattern
         ).any { it.containsMatchIn(withoutExtension) }
-        val candidateGroupMatch = if (hasMetadataMarker) groupPattern.find(withoutExtension) else null
+        // Match only the final hyphen-delimited suffix. Regex.find() can otherwise
+        // start at the hyphen inside WEB-DL and swallow the remaining metadata.
+        val finalHyphen = withoutExtension.lastIndexOf('-')
+        val candidateGroupMatch = if (hasMetadataMarker && finalHyphen > 0) {
+            groupPattern.matchAt(withoutExtension, finalHyphen)
+        } else null
         val candidateGroup = candidateGroupMatch?.groupValues?.get(1)
         val prefixBeforeGroup = candidateGroupMatch?.let { withoutExtension.substring(0, it.range.first) }.orEmpty()
         val isCompoundSourceSuffix =
