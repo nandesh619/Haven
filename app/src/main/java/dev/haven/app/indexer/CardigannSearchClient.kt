@@ -31,9 +31,11 @@ class CardigannSearchClient(
             "${definition.name} is not supported for direct search yet: ${definition.blockingFeatures.joinToString()}"
         }
 
+        val filteredKeywords = CardigannFieldFilters.apply(trimmed, definition.keywordFilters)
+        require(filteredKeywords.isNotBlank()) { "Indexer keyword filters removed the entire search query." }
         val context = CardigannTemplateContext(
-            keywords = trimmed,
-            query = mapOf("Keywords" to trimmed),
+            keywords = filteredKeywords,
+            query = mapOf("Keywords" to filteredKeywords),
             config = config,
             todayYear = todayYearProvider()
         )
