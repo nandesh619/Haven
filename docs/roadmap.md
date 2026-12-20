@@ -27,8 +27,8 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [x] Implement initial native Torznab search client and normalized result model.
 - [x] Add bounded response handling and secure XML parser settings.
 - [x] Add JVM fixtures for parsing and validation.
-- [ ] Add Torznab capability discovery.
-- [ ] Add indexer catalog and user-managed indexer settings.
+- [x] Import enabled torrent indexers from Prowlarr into Haven's local catalog.\n- [ ] Add Torznab capability discovery.
+- [x] Persist imported Torznab indexers locally.\n- [ ] Add user-managed indexer settings and edit/remove UI.
 - [ ] Add concurrent multi-indexer search and result aggregation.
 - [ ] Validate adapters against lawful public indexer endpoints.
 

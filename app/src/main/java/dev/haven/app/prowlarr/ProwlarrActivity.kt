@@ -11,6 +11,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.haven.app.TorrentDownloadService
 import dev.haven.app.TorrentRepository
+import dev.haven.app.indexer.TorznabIndexerCatalog
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -32,6 +33,7 @@ class ProwlarrActivity : Activity() {
         query = EditText(this).apply { hint = "Search movies or TV"; setSingleLine(true) }
         root.addView(url); root.addView(apiKey)
         root.addView(Button(this).apply { text = "Save & Test Connection"; setOnClickListener { connect() } })
+        root.addView(Button(this).apply { text = "Import enabled torrent indexers"; setOnClickListener { importIndexers() } })
         root.addView(query)
         root.addView(Button(this).apply { text = "Search"; setOnClickListener { search() } })
         status = TextView(this).apply { text = "Configure your Prowlarr server."; setPadding(0, 12, 0, 12) }
@@ -58,6 +60,20 @@ class ProwlarrActivity : Activity() {
             runOnUiThread {
                 result.onSuccess { status.text = "Connected. " + it.size + " indexers; " + it.count { indexer -> indexer.enabled } + " enabled." }
                     .onFailure { status.text = "Connection failed: " + (it.message ?: "Unknown error") }
+            }
+        }
+    }
+
+    private fun importIndexers() {
+        val api = runCatching { client() }.getOrElse { status.text = it.message ?: "Invalid settings"; return }
+        status.text = "Importing enabled torrent indexers…"
+        worker.execute {
+            val result = runCatching { api.importTorrentIndexers() }
+            runOnUiThread {
+                result.onSuccess { imported ->
+                    val count = TorznabIndexerCatalog.replace(this, imported)
+                    status.text = "Imported $count enabled torrent indexer(s) into Haven. Stored locally."
+                }.onFailure { status.text = "Import failed: " + (it.message ?: "Unknown error") }
             }
         }
     }

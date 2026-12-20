@@ -8,7 +8,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class ProwlarrIndexer(val id: Int, val name: String, val protocol: String, val enabled: Boolean, val supportsSearch: Boolean)
+data class ProwlarrIndexer(val id: Int, val name: String, val protocol: String, val enabled: Boolean, val supportsSearch: Boolean, val torznabUrl: String? = null)
 data class ProwlarrResult(val guid: String, val title: String, val indexer: String, val sizeBytes: Long, val seeders: Int?, val leechers: Int?, val downloadUrl: String?, val magnetUrl: String?, val infoUrl: String?)
 
 class ProwlarrClient(baseUrl: String, private val apiKey: String) {
@@ -23,10 +23,18 @@ class ProwlarrClient(baseUrl: String, private val apiKey: String) {
         val json = requestJson("$base/api/v1/indexer") as? JSONArray ?: throw IllegalStateException("Unexpected indexer response.")
         return (0 until json.length()).mapNotNull { i ->
             val item = json.optJSONObject(i) ?: return@mapNotNull null
-            ProwlarrIndexer(item.optInt("id"), item.optString("name", "Indexer"), item.optString("protocol", "unknown"),
-                item.optBoolean("enable", false), item.optBoolean("supportsSearch", item.optJSONObject("capabilities") != null))
+            val id = item.optInt("id", -1)
+            val protocol = item.optString("protocol", "unknown").lowercase()
+            val enabled = item.optBoolean("enable", false)
+            val supports = item.optBoolean("supportsSearch", item.optJSONObject("capabilities") != null)
+            val endpoint = if (id > 0 && protocol == "torrent") "$base/$id/api?apikey=" + Uri.encode(apiKey) else null
+            ProwlarrIndexer(id, item.optString("name", "Indexer"), protocol, enabled, supports, endpoint)
         }
     }
+
+    fun importTorrentIndexers(): List<dev.haven.app.indexer.TorznabIndexer> =
+        testConnection().filter { it.enabled && it.protocol == "torrent" && it.supportsSearch && it.torznabUrl != null }
+            .map { dev.haven.app.indexer.TorznabIndexer(it.name, it.torznabUrl!!) }
 
     fun search(query: String, type: String = "search"): List<ProwlarrResult> {
         require(query.isNotBlank()) { "Enter something to search for." }
