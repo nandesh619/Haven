@@ -1,5 +1,6 @@
 package dev.haven.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -125,6 +126,9 @@ class MainActivity : Activity() {
             ))
         }
         setContentView(scroll)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
         restoreSavedTorrent()
     }
 
@@ -514,6 +518,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_TORRENT = 4102
+        private const val REQUEST_NOTIFICATIONS = 4103
         private const val STATE_PREFS = "haven_download_state"
         private const val KEY_TORRENT_PATH = "torrent_path"
         private const val KEY_TORRENT_NAME = "torrent_name"
