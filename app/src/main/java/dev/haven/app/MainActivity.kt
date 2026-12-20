@@ -44,6 +44,14 @@ class MainActivity : Activity() {
         }
         content.addView(addButton)
         content.addView(Button(this).apply {
+            text = "Select Media Library Folder"
+            setOnClickListener { openLibraryFolderPicker() }
+        })
+        content.addView(Button(this).apply {
+            text = "Scan Media Library"
+            setOnClickListener { scanMediaLibrary() }
+        })
+        content.addView(Button(this).apply {
             text = "Prowlarr Search"
             setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.prowlarr.ProwlarrActivity::class.java)) }
         })
@@ -98,6 +106,40 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    private fun openLibraryFolderPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_LIBRARY_FOLDER)
+    }
+
+    private fun scanMediaLibrary() {
+        val rawUri = getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE).getString(LIBRARY_TREE_URI, null)
+        if (rawUri.isNullOrBlank()) {
+            output.text = "Select a media library folder first."
+            return
+        }
+        output.text = "Scanning selected folder…"
+        executor.execute {
+            val report = runCatching {
+                val result = dev.haven.app.library.SafLibraryScanner(contentResolver).scan(Uri.parse(rawUri))
+                val videos = result.videoFiles
+                buildString {
+                    appendLine("MEDIA LIBRARY SCAN")
+                    appendLine("Files inspected: ${result.files.size}")
+                    appendLine("Video files found: ${videos.size}")
+                    appendLine("Folders inaccessible: ${result.inaccessibleFolders}")
+                    if (result.truncated) appendLine("Scan limit reached (20,000 files); results are partial.")
+                    appendLine()
+                    videos.take(30).forEach { appendLine("• ${it.displayName}") }
+                    if (videos.size > 30) appendLine("…and ${videos.size - 30} more")
+                }
+            }.getOrElse { "Library scan failed: ${it.message ?: it.javaClass.simpleName}" }
+            runOnUiThread { if (isUiAlive()) output.text = report }
+        }
+    }
+
     private fun openTorrentPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -111,6 +153,15 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated by Android; retained for compatibility with the platform Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_LIBRARY_FOLDER && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+            getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE).edit()
+                .putString(LIBRARY_TREE_URI, uri.toString()).apply()
+            output.text = "Library folder selected. Tap Scan Media Library to inspect it."
+            return
+        }
         if (requestCode != REQUEST_TORRENT || resultCode != RESULT_OK || data == null) return
         val uris = mutableListOf<Uri>()
         data.clipData?.let { clip -> for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let(uris::add) }
@@ -244,6 +295,9 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_TORRENT = 4102
+        private const val REQUEST_LIBRARY_FOLDER = 4104
+        private const val LIBRARY_PREFS = "haven_media_library"
+        private const val LIBRARY_TREE_URI = "tree_uri"
         private const val REQUEST_NOTIFICATIONS = 4103
         private const val REFRESH_INTERVAL_MS = 3000L
         private const val MAX_TORRENT_BYTES = 32L * 1024L * 1024L
