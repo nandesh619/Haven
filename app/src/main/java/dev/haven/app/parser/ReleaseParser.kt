@@ -34,7 +34,13 @@ class ReleaseParser {
         val hasMetadataMarker = listOf(
             episodePattern, seasonPattern, yearPattern, qualityPattern, sourcePattern, codecPattern
         ).any { it.containsMatchIn(withoutExtension) }
-        val groupMatch = if (hasMetadataMarker) groupPattern.find(withoutExtension) else null
+        val candidateGroupMatch = if (hasMetadataMarker) groupPattern.find(withoutExtension) else null
+        val candidateGroup = candidateGroupMatch?.groupValues?.get(1)
+        val prefixBeforeGroup = candidateGroupMatch?.let { withoutExtension.substring(0, it.range.first) }.orEmpty()
+        val isCompoundSourceSuffix =
+            (candidateGroup.equals("DL", ignoreCase = true) && prefixBeforeGroup.endsWith("WEB", ignoreCase = true)) ||
+            (candidateGroup.equals("Ray", ignoreCase = true) && prefixBeforeGroup.endsWith("Blu", ignoreCase = true))
+        val groupMatch = candidateGroupMatch.takeUnless { isCompoundSourceSuffix }
         val group = groupMatch?.groupValues?.get(1)
         val body = if (groupMatch != null) withoutExtension.substring(0, groupMatch.range.first) else withoutExtension
 
