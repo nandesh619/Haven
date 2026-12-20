@@ -39,7 +39,7 @@ class TorznabClientTest {
 
     @Test
     fun toleratesMissingOptionalFields() {
-        val xml = """<rss><channel><item><title>Minimal result</title></item></channel></rss>"""
+        val xml = """<rss><channel><item><title>Minimal result</title></item></channel></rss>""".toByteArray()
         val result = client.parseSearchResponse(xml).single()
         assertEquals("Minimal result", result.title)
         assertNull(result.sizeBytes)
