@@ -1,7 +1,6 @@
 package dev.haven.app.indexer
 
 import org.w3c.dom.Element
-import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -99,7 +98,7 @@ class TorznabClient(
         }
         val document = factory.newDocumentBuilder().parse(ByteArrayInputStream(xml))
         val nodes = document.getElementsByTagName("item")
-        buildList {
+        return buildList {
             for (i in 0 until minOf(nodes.length, MAX_RESULTS)) {
                 val item = nodes.item(i) as? Element ?: continue
                 val title = item.childText("title").orEmpty().ifBlank { "Untitled release" }
