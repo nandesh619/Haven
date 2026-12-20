@@ -45,6 +45,10 @@ class MainActivity : Activity() {
         }
         content.addView(addButton)
         content.addView(Button(this).apply {
+            text = "Prowlarr Search"
+            setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.prowlarr.ProwlarrActivity::class.java)) }
+        })
+        content.addView(Button(this).apply {
             text = "Run native engine test"
             setOnClickListener {
                 isEnabled = false
