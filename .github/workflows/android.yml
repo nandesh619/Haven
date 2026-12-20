@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, "spike/jlibtorrent-android", "feature/torrent-metadata-import", "feature/torrent-download-controls", "feature/persistent-downloads", "feature/foreground-download-service", "feature/multi-torrent", "feature/libretorrent-integration", "feature/prowlarr-integration", "feature/native-indexer-manager"]
+    branches: [main, "spike/jlibtorrent-android", "feature/torrent-metadata-import", "feature/torrent-download-controls", "feature/persistent-downloads", "feature/foreground-download-service", "feature/multi-torrent", "feature/libretorrent-integration", "feature/prowlarr-integration", "feature/native-indexer-manager", "feature/standalone-search-hardening", "feature/cardigann-keyword-filters"]
   pull_request:
     branches: [main]
   workflow_dispatch:
