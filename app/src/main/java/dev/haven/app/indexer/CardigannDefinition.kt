@@ -27,7 +27,8 @@ data class CardigannDefinition(
     val rowAttribute: String? = null,
     val searchHeaderNames: List<String> = emptyList(),
     val settingNames: List<String> = emptyList(),
-    val requiresLogin: Boolean = false
+    val requiresLogin: Boolean = false,
+    val keywordFilters: List<Map<String, Any?>> = emptyList()
 ) {
     /**
      * Features that actually prevent direct search execution right now.
@@ -96,6 +97,13 @@ class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINI
         val download = root["download"] as? Map<*, *>
         val downloadSelectors = (download?.get("selectors") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
             .map { item -> item.entries.associate { it.key.toString() to it.value } }
+        val keywordFilters = (search["keywordsfilters"] as? List<*>).orEmpty().mapNotNull { item ->
+            val filter = item as? Map<*, *> ?: return@mapNotNull null
+            filter.entries.associate { it.key.toString() to it.value }
+        }
+        if (keywordFilters.size > CardigannFieldFilters.MAX_FILTERS) {
+            throw IllegalArgumentException("Too many Cardigann keyword filters.")
+        }
         val headers = (search["headers"] as? Map<*, *>).orEmpty().keys.mapNotNull { it?.toString() }.sorted()
         val settings = (root["settings"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.get("name")?.toString() }
         val hasLogin = root["login"] is Map<*, *>
@@ -103,7 +111,6 @@ class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINI
             if (search["inputs"] !is Map<*, *> && search["inputs"] != null) add("non-map search inputs")
             if (search["rows"] != null && rowSelector == null && rowAttribute == null) add("rows without a selector or attribute")
             if (search["fields"] !is Map<*, *>) add("missing or unsupported search fields")
-            if (search["keywordsfilters"] != null) add("keywordsfilters")
             if (headers.isNotEmpty()) add("custom search headers")
             if (hasLogin) add("login flow")
             if (inputs.values.any { "{{" in it }) add("templated search inputs require the template evaluator")
@@ -119,7 +126,7 @@ class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINI
         }.distinct()
         return CardigannDefinition(id, name, string("description"), string("type", "unknown"), string("language", "en"),
             links, paths, inputs, rowSelector, fields, downloadSelectors, unsupported, responseTypes, rowAttribute,
-            headers, settings, hasLogin)
+            headers, settings, hasLogin, keywordFilters)
     }
 
     companion object {
