@@ -191,7 +191,7 @@ class MainActivity : Activity() {
             if (!isFinishing) {
                 if (!rendering) renderTorrents()
                 TorrentDownloadService.refreshNotification()
-                mainHandler.postDelayed(this, 1800L)
+                mainHandler.postDelayed(this, 3000L)
             }
         }
     }
