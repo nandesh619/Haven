@@ -37,6 +37,28 @@ class CardigannHtmlResultParserTest {
         assertEquals("magnet:?xt=urn:btih:abc", parser.parse(html, "https://example.org", definition).single().magnetUrl)
     }
 
+    @Test fun appliesBoundedCardigannFieldFilters() {
+        val filtered = definition.copy(fields = definition.fields + ("title" to mapOf(
+            "selector" to "a.title",
+            "filters" to listOf(mapOf("name" to "trim"), mapOf("name" to "replace", "args" to listOf("\\s+", " ")), mapOf("name" to "uppercase"))
+        )))
+        val html = """<table class="results"><tr><td><a class="title">  Open   Source  </a></td></tr></table>"""
+        assertEquals("OPEN SOURCE", parser.parse(html, "https://example.org", filtered).single().title)
+    }
+
+    @Test fun rejectsUnsupportedFieldFilter() {
+        val filtered = definition.copy(fields = definition.fields + ("title" to mapOf(
+            "selector" to "a.title", "filters" to listOf(mapOf("name" to "execute"))
+        )))
+        val html = """<table class="results"><tr><td><a class="title">Test</a></td></tr></table>"""
+        assertThrows(IllegalArgumentException::class.java) { parser.parse(html, "https://example.org", filtered) }
+    }
+
+    @Test fun rejectsInvalidRowSelector() {
+        val invalid = definition.copy(rowSelector = "div:has(")
+        assertThrows(IllegalArgumentException::class.java) { parser.parse("<div/>", "https://example.org", invalid) }
+    }
+
     @Test fun rejectsOversizedHtml() {
         assertThrows(IllegalArgumentException::class.java) {
             parser.parse("x".repeat(CardigannHtmlResultParser.MAX_HTML_BYTES + 1), "https://example.org", definition)
