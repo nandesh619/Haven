@@ -90,7 +90,7 @@ class ProwlarrActivity : Activity() {
             })
             val download = Button(this).apply {
                 text = "Download with Haven"
-                isEnabled = item.downloadUrl != null
+                isEnabled = item.magnetUrl != null || item.downloadUrl != null
                 setOnClickListener { addResult(item, this) }
             }
             card.addView(download)
@@ -101,13 +101,20 @@ class ProwlarrActivity : Activity() {
 
     private fun addResult(item: ProwlarrResult, button: Button) {
         button.isEnabled = false
-        status.text = "Downloading torrent metadata…"
+        status.text = "Fetching torrent metadata…"
         worker.execute {
             val added = runCatching {
-                val settings = ProwlarrSettingsStore.load(this)
+                val magnet = item.magnetUrl ?: item.downloadUrl?.takeIf { it.startsWith("magnet:", ignoreCase = true) }
                 val temp = File(cacheDir, "prowlarr-" + System.nanoTime() + ".torrent")
                 try {
-                    ProwlarrClient(settings.url, settings.apiKey).downloadTorrent(item, temp)
+                    if (magnet != null) {
+                        val metadata = TorrentRepository.session().fetchMagnet(magnet, 90, cacheDir)
+                            ?: throw IllegalStateException("Could not fetch magnet metadata within 90 seconds. Check seeders and DHT connectivity.")
+                        temp.writeBytes(metadata)
+                    } else {
+                        val settings = ProwlarrSettingsStore.load(this)
+                        ProwlarrClient(settings.url, settings.apiKey).downloadTorrent(item, temp)
+                    }
                     TorrentRepository.add(this, temp)
                 } finally { temp.delete() }
             }
