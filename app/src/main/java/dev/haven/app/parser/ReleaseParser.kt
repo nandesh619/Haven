@@ -31,7 +31,10 @@ class ReleaseParser {
         val withoutExtension = original.replace(
             Regex("""(?i)\.(mkv|mp4|avi|mov|wmv|m4v|ts|m2ts)$"""), ""
         )
-        val groupMatch = groupPattern.find(withoutExtension)
+        val hasMetadataMarker = listOf(
+            episodePattern, seasonPattern, yearPattern, qualityPattern, sourcePattern, codecPattern
+        ).any { it.containsMatchIn(withoutExtension) }
+        val groupMatch = if (hasMetadataMarker) groupPattern.find(withoutExtension) else null
         val group = groupMatch?.groupValues?.get(1)
         val body = if (groupMatch != null) withoutExtension.substring(0, groupMatch.range.first) else withoutExtension
 
