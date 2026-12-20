@@ -6,16 +6,17 @@ Use HolyArrs as a transitional working management engine inside Haven, presented
 
 ## Why this is a spike
 
-HolyArrs is a Go application with a bundled web UI and local HTTP/JSON API. Its pure-Go dependency stack appears promising for ARM64, but a Linux ARM64 executable is not automatically an Android executable. Validate an Android-targeted build and process launch on-device before investing in UI integration.
+HolyArrs is a Go application with a bundled web UI and local HTTP/JSON API. Its current `go.mod` specifies Go 1.27.5 and its build guide says the project uses `CGO_ENABLED=0`. A Linux ARM64 executable is not automatically an Android executable. Start with an Android-targeted build, then prove process launch on-device before investing in UI integration.
 
 ## Proposed runtime
 
-1. Build HolyArrs for Android ARM64 using a supported Go Android target and `CGO_ENABLED=0`, after verifying the project's Go version and build instructions.
-2. Package the resulting executable as an Android native payload under the ARM64 JNI library directory, using a packaging mode that makes the file available in the installed app's native library directory.
-3. From a user-initiated start action, launch the process from a foreground service and pass an app-private config directory and explicit environment.
-4. Bind the HTTP server to loopback only and expose the UI at `http://127.0.0.1:6262`.
-5. Load that local origin in a WebView with JavaScript enabled only for this trusted local app content. Deny arbitrary external navigation and file/content access unless a tested feature requires it.
-6. Keep Transmission as a separate download engine through its RPC interface. Jellyfin remains a separate service/integration.
+1. Pin an upstream HolyArrs release/commit and use the Go version declared by that revision's `go.mod` (currently 1.27.5).
+2. Attempt a pure-Go Android ARM64 build with `GOOS=android GOARCH=arm64 CGO_ENABLED=0`. Do not substitute `GOOS=linux`; a Linux build is not proof of Android compatibility. Resolve any Android-specific build constraints before proceeding.
+3. Inspect the produced ELF and dependencies, then package the executable as an Android native payload under the ARM64 JNI library directory, using a packaging mode that makes the file available in the installed app's native library directory.
+4. From a user-initiated start action, launch the process from a foreground service and pass an app-private config directory and explicit environment.
+5. Bind the HTTP server to loopback only and expose the UI at `http://127.0.0.1:6262`.
+6. Load that local origin in a WebView with JavaScript enabled only for this trusted local app content. Deny arbitrary external navigation and file/content access unless a tested feature requires it.
+7. Keep Transmission as a separate download engine through its RPC interface. Jellyfin remains a separate service/integration.
 
 ## Android-specific validation gates
 
