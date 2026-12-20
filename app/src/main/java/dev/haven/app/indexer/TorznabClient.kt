@@ -2,8 +2,6 @@ package dev.haven.app.indexer
 
 import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
@@ -53,32 +51,23 @@ class TorznabClient(
             "${encode(key)}=${encode(value)}"
         }
         val separator = if ('?' in endpoint) "&" else "?"
-        val url = URL(endpoint + separator + params)
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            connectTimeout = connectTimeoutMs
-            readTimeout = readTimeoutMs
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml")
-            setRequestProperty("User-Agent", "Haven-Android/0.6")
-            if (indexer.apiKey.isNotBlank()) setRequestProperty("X-Api-Key", indexer.apiKey)
-        }
-
+        val authHeaders = if (indexer.apiKey.isNotBlank()) mapOf("X-Api-Key" to indexer.apiKey) else emptyMap()
+        val safe = HttpSafety.openWithSafeRedirects(
+            initialUrl = endpoint + separator + params,
+            connectTimeoutMs = connectTimeoutMs,
+            readTimeoutMs = readTimeoutMs,
+            headers = mapOf(
+                "Accept" to "application/rss+xml, application/xml, text/xml",
+                "User-Agent" to "Haven-Android/0.9"
+            ),
+            authHeaders = authHeaders
+        )
+        val connection = safe.connection
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw IllegalStateException("Indexer request failed (HTTP $code).")
             val bytes = connection.inputStream.use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= MAX_RESPONSE_BYTES) { "Indexer response exceeds the 4 MiB safety limit." }
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
+                HttpSafety.readBoundedBytes(input, MAX_RESPONSE_BYTES, "Indexer response")
             }
             return parseSearchResponse(bytes)
         } finally {

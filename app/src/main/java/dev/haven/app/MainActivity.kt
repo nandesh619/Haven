@@ -13,9 +13,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.frostwire.jlibtorrent.LibTorrent
-import com.frostwire.jlibtorrent.SessionManager
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -36,7 +35,7 @@ class MainActivity : Activity() {
             textSize = 23f
         })
         content.addView(TextView(this).apply {
-            text = "Multiple simultaneous downloads • hash-based duplicate protection • persistent library"
+            text = "Multiple simultaneous downloads • SQLite library • v1/v2 duplicate protection"
             textSize = 14f; setPadding(0, 10, 0, 16)
         })
         addButton = Button(this).apply {
@@ -49,20 +48,22 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.prowlarr.ProwlarrActivity::class.java)) }
         })
         content.addView(Button(this).apply {
-            text = "Native Indexers"
+            text = "Native Indexers & Search"
             setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.indexer.NativeIndexerActivity::class.java)) }
         })
         content.addView(Button(this).apply {
-            text = "Run native engine test"
+            text = "Engine Status"
             setOnClickListener {
                 isEnabled = false
                 executor.execute {
-                    val result = runCatching {
-                        val manager = SessionManager(); manager.start()
-                        val report = "NATIVE ENGINE: PASSED\njlibtorrent: ${LibTorrent.jlibtorrentVersion()}\nlibtorrent: ${LibTorrent.version()}\nABI: ${android.os.Build.SUPPORTED_ABIS.joinToString()}"
-                        manager.stop(); report
-                    }.getOrElse { "NATIVE ENGINE: FAILED\n${it.javaClass.simpleName}: ${it.message}" }
-                    runOnUiThread { output.text = result; isEnabled = true }
+                    val result = runCatching { TorrentRepository.engineReport() }
+                        .getOrElse { "NATIVE ENGINE: FAILED\n${it.javaClass.simpleName}: ${it.message}" }
+                    runOnUiThread {
+                        if (isUiAlive()) {
+                            output.text = result
+                            isEnabled = true
+                        }
+                    }
                 }
             }
         })
@@ -82,9 +83,19 @@ class MainActivity : Activity() {
         TorrentDownloadService.start(this)
         executor.execute {
             runCatching { TorrentRepository.restore(this) }
-            runOnUiThread { renderTorrents() }
+            runOnUiThread { if (isUiAlive()) renderTorrents() }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        mainHandler.removeCallbacks(refreshRunnable)
         mainHandler.post(refreshRunnable)
+    }
+
+    override fun onStop() {
+        mainHandler.removeCallbacks(refreshRunnable)
+        super.onStop()
     }
 
     private fun openTorrentPicker() {
@@ -113,96 +124,108 @@ class MainActivity : Activity() {
                 val temp = File(cacheDir, "incoming-${System.nanoTime()}.torrent")
                 try {
                     contentResolver.openInputStream(uri)?.use { input ->
-                        temp.outputStream().use { output -> input.copyTo(output) }
+                        dev.haven.app.indexer.HttpSafety.copyBoundedToFile(input, temp, MAX_TORRENT_BYTES, "Torrent file")
                     } ?: throw IllegalArgumentException("Cannot read selected document")
-                    require(temp.length() in 1..MAX_TORRENT_BYTES) { "Invalid or oversized torrent file (32 MiB limit)." }
+                    require(temp.length() > 0L) { "Selected torrent file is empty." }
                     val (entry, added) = TorrentRepository.add(this, temp)
                     messages += if (added) "Added: ${entry.name}" else "Duplicate: ${entry.name} — existing torrent kept"
                 } catch (error: Throwable) {
                     messages += "Failed: ${error.message ?: error.javaClass.simpleName}"
-                } finally { temp.delete() }
+                } finally {
+                    temp.delete()
+                }
             }
             TorrentDownloadService.refreshNotification()
             runOnUiThread {
-                addButton.isEnabled = true
-                output.text = messages.joinToString("\n")
-                renderTorrents()
+                if (isUiAlive()) {
+                    addButton.isEnabled = true
+                    output.text = messages.joinToString("\n")
+                    renderTorrents()
+                }
             }
         }
     }
 
     private fun renderTorrents() {
-        if (isFinishing) return
-        val entries = TorrentRepository.all()
-        list.removeAllViews()
-        val active = entries.count { it.state == "DOWNLOADING" }
-        summary.text = "LIBRARY: ${entries.size} torrent(s) • $active downloading"
-        if (entries.isEmpty()) {
-            list.addView(TextView(this).apply { text = "No torrents yet. Tap Add .torrent files to begin."; setPadding(0, 16, 0, 16) })
-        }
-        entries.forEach { item ->
-            val status = runCatching { item.handle.status() }.getOrNull()
-            val pct = status?.let { it.progress() * 100.0 } ?: 0.0
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(16, 14, 16, 14)
-                setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+        if (!isUiAlive() || rendering) return
+        rendering = true
+        try {
+            val entries = TorrentRepository.all()
+            list.removeAllViews()
+            val active = entries.count { it.state == "DOWNLOADING" }
+            summary.text = "LIBRARY: ${entries.size} torrent(s) • $active downloading"
+            if (entries.isEmpty()) {
+                list.addView(TextView(this).apply { text = "No torrents yet. Tap Add .torrent files to begin."; setPadding(0, 16, 0, 16) })
             }
-            card.addView(TextView(this).apply { text = item.name; textSize = 17f })
-            card.addView(TextView(this).apply {
-                text = "${String.format(java.util.Locale.US, "%.1f", pct)}% • ${item.state}\n" +
-                    "↓ ${status?.let { formatRate(it.downloadRate().toLong()) } ?: "—"}   " +
-                    "↑ ${status?.let { formatRate(it.uploadRate().toLong()) } ?: "—"}\n" +
-                    "Peers: ${status?.numPeers() ?: 0} • ${status?.let { formatBytes(it.totalDone()) } ?: "0 B"} / ${status?.let { formatBytes(it.totalWanted()) } ?: "—"}"
-                textSize = 12f; setPadding(0, 6, 0, 8)
-            })
-            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            fun control(label: String, action: String) {
-                controls.addView(Button(this).apply {
-                    text = label
-                    setOnClickListener {
-                        if (action == "REMOVE_DIALOG") {
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Remove ${item.name}?")
-                                .setMessage("Keep downloaded data, or delete it too?")
-                                .setNegativeButton("Cancel", null)
-                                .setNeutralButton("Keep files") { _, _ -> runTorrentControl(item.id, "REMOVE_KEEP") }
-                                .setPositiveButton("Delete files") { _, _ -> runTorrentControl(item.id, "REMOVE_DELETE") }
-                                .show()
-                        } else {
-                            runTorrentControl(item.id, action)
+            entries.forEach { item ->
+                val status = runCatching { item.handle.status() }.getOrNull()
+                val pct = status?.let { it.progress() * 100.0 } ?: 0.0
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(16, 14, 16, 14)
+                    setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+                }
+                card.addView(TextView(this).apply { text = item.name; textSize = 17f })
+                card.addView(TextView(this).apply {
+                    text = "${String.format(Locale.US, "%.1f", pct)}% • ${item.state}\n" +
+                        "↓ ${status?.let { formatRate(it.downloadRate().toLong()) } ?: "—"}   " +
+                        "↑ ${status?.let { formatRate(it.uploadRate().toLong()) } ?: "—"}\n" +
+                        "Peers: ${status?.numPeers() ?: 0} • ${status?.let { formatBytes(it.totalDone()) } ?: "0 B"} / ${status?.let { formatBytes(it.totalWanted()) } ?: "—"}"
+                    textSize = 12f; setPadding(0, 6, 0, 8)
+                })
+                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                fun control(label: String, action: String) {
+                    controls.addView(Button(this).apply {
+                        text = label
+                        setOnClickListener {
+                            if (action == "REMOVE_DIALOG") {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("Remove ${item.name}?")
+                                    .setMessage("Keep downloaded data, or delete it too?")
+                                    .setNegativeButton("Cancel", null)
+                                    .setNeutralButton("Keep files") { _, _ -> runTorrentControl(item.id, "REMOVE_KEEP") }
+                                    .setPositiveButton("Delete files") { _, _ -> runTorrentControl(item.id, "REMOVE_DELETE") }
+                                    .show()
+                            } else {
+                                runTorrentControl(item.id, action)
+                            }
                         }
-                    }
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }
+                control("Pause", "PAUSE")
+                control("Resume", "RESUME")
+                control("Stop", "STOP")
+                control("Remove", "REMOVE_DIALOG")
+                card.addView(controls)
+                list.addView(card)
+                list.addView(TextView(this).apply { text = " " })
             }
-            control("Pause", "PAUSE")
-            control("Resume", "RESUME")
-            control("Stop", "STOP")
-            control("Remove", "REMOVE_DIALOG")
-            card.addView(controls)
-            list.addView(card)
-            list.addView(TextView(this).apply { text = " " })
+        } finally {
+            rendering = false
         }
     }
 
     private fun runTorrentControl(id: String, action: String) {
         executor.execute {
             runCatching { TorrentRepository.control(this@MainActivity, id, action) }
-                .onFailure { error -> runOnUiThread { output.text = "Control failed: ${error.message}" } }
+                .onFailure { error ->
+                    runOnUiThread { if (isUiAlive()) output.text = "Control failed: ${error.message}" }
+                }
             TorrentDownloadService.refreshNotification()
-            runOnUiThread { renderTorrents() }
+            runOnUiThread { if (isUiAlive()) renderTorrents() }
         }
     }
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
-            if (!isFinishing) {
-                if (!rendering) renderTorrents()
-                TorrentDownloadService.refreshNotification()
-                mainHandler.postDelayed(this, 3000L)
+            if (isUiAlive()) {
+                renderTorrents()
+                mainHandler.postDelayed(this, REFRESH_INTERVAL_MS)
             }
         }
     }
+
+    private fun isUiAlive(): Boolean = !isFinishing && !isDestroyed
 
     private fun formatRate(bytes: Long) = "${formatBytes(bytes)}/s"
     private fun formatBytes(bytes: Long): String {
@@ -210,10 +233,9 @@ class MainActivity : Activity() {
         val units = arrayOf("KiB", "MiB", "GiB", "TiB")
         var value = bytes.toDouble(); var index = -1
         do { value /= 1024.0; index++ } while (value >= 1024.0 && index < units.lastIndex)
-        return String.format(java.util.Locale.US, "%.2f %s", value, units[index])
+        return String.format(Locale.US, "%.2f %s", value, units[index])
     }
 
-    private fun runEngineTest(): String = "Use the native engine test button."
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         executor.shutdown()
@@ -223,6 +245,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_TORRENT = 4102
         private const val REQUEST_NOTIFICATIONS = 4103
+        private const val REFRESH_INTERVAL_MS = 3000L
         private const val MAX_TORRENT_BYTES = 32L * 1024L * 1024L
     }
 }

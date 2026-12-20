@@ -28,7 +28,26 @@ data class CardigannDefinition(
     val searchHeaderNames: List<String> = emptyList(),
     val settingNames: List<String> = emptyList(),
     val requiresLogin: Boolean = false
-)
+) {
+    /**
+     * Features that actually prevent direct search execution right now.
+     * Templated inputs/paths and simple JSON array selectors are already handled
+     * by [CardigannTemplateEngine] and [CardigannJsonResultParser].
+     */
+    val blockingFeatures: List<String>
+        get() = unsupportedFeatures.filterNot { it in HANDLED_BY_ENGINE }
+
+    val isDirectSearchSupported: Boolean
+        get() = links.isNotEmpty() && searchPaths.isNotEmpty() && blockingFeatures.isEmpty()
+
+    companion object {
+        private val HANDLED_BY_ENGINE = setOf(
+            "templated search inputs require the template evaluator",
+            "templated search paths require the template evaluator",
+            "nested JSON/array field selectors"
+        )
+    }
+}
 
 class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINITION_BYTES) {
     init { require(maxDefinitionBytes in 1..MAX_DEFINITION_BYTES) }
@@ -80,7 +99,6 @@ class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINI
         val headers = (search["headers"] as? Map<*, *>).orEmpty().keys.mapNotNull { it?.toString() }.sorted()
         val settings = (root["settings"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.get("name")?.toString() }
         val hasLogin = root["login"] is Map<*, *>
-        val supportedFilters = setOf("trim", "lowercase", "lower", "uppercase", "upper", "replace")
         val unsupported = buildList {
             if (search["inputs"] !is Map<*, *> && search["inputs"] != null) add("non-map search inputs")
             if (search["rows"] != null && rowSelector == null && rowAttribute == null) add("rows without a selector or attribute")
@@ -92,7 +110,8 @@ class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINI
             if (paths.any { "{{" in it }) add("templated search paths require the template evaluator")
             if (fields.values.any { field -> (field["filters"] as? List<*>)?.any { item ->
                     val filter = item as? Map<*, *> ?: return@any true
-                    (filter["name"] ?: filter["type"])?.toString()?.lowercase(Locale.ROOT) !in supportedFilters
+                    val filterName = (filter["name"] ?: filter["type"])?.toString().orEmpty()
+                    !CardigannFieldFilters.isSupported(filterName)
                 } == true }) add("unsupported field filters")
             if (fields.values.any { field -> field["selector"]?.toString()?.contains(Regex("""\[[^]]+]""")) == true }) {
                 add("nested JSON/array field selectors")

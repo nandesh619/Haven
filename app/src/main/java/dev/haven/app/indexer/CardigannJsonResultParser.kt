@@ -59,9 +59,10 @@ class CardigannJsonResultParser {
         val found = resolve(row, selector, allowWildcard = false).firstOrNull() ?: return null
         val raw = if (found == JSONObject.NULL) return null else found.toString().trim()
         if (raw.isBlank()) return null
-        return if (spec["attribute"]?.toString() in setOf("href", "src")) {
+        val normalized = if (spec["attribute"]?.toString() in setOf("href", "src")) {
             try { URI(baseUrl).resolve(raw).toString() } catch (_: Exception) { raw }
         } else raw
+        return CardigannFieldFilters.apply(normalized, spec["filters"])
     }
 
     private fun resolve(root: Any?, selector: String, allowWildcard: Boolean): List<Any?> {
@@ -98,20 +99,7 @@ class CardigannJsonResultParser {
         return current
     }
 
-    private fun parseSize(raw: String): Long? {
-        val match = Regex("(?i)^([0-9]+(?:\\.[0-9]+)?)\\s*(bytes?|b|kb|kib|mb|mib|gb|gib|tb|tib)?$")
-            .matchEntire(raw.trim().replace(",", "")) ?: return raw.trim().toLongOrNull()
-        val amount = match.groupValues[1].toDoubleOrNull() ?: return null
-        val multiplier = when (match.groupValues[2].lowercase(Locale.ROOT)) {
-            "kb", "kib" -> 1024.0
-            "mb", "mib" -> 1024.0 * 1024
-            "gb", "gib" -> 1024.0 * 1024 * 1024
-            "tb", "tib" -> 1024.0 * 1024 * 1024 * 1024
-            else -> 1.0
-        }
-        val bytes = amount * multiplier
-        return if (bytes.isFinite() && bytes >= 0 && bytes <= Long.MAX_VALUE.toDouble()) bytes.toLong() else null
-    }
+    private fun parseSize(raw: String): Long? = CardigannFieldFilters.parseSize(raw)
 
     companion object {
         const val MAX_JSON_BYTES = 4 * 1024 * 1024
