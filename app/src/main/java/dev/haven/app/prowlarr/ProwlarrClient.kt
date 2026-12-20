@@ -47,19 +47,36 @@ class ProwlarrClient(baseUrl: String, private val apiKey: String) {
 
     fun downloadTorrent(result: ProwlarrResult, destination: File): File {
         val link = result.downloadUrl ?: throw IllegalStateException("This result has no torrent download URL.")
-        val connection = open(link)
+        var current = URL(link)
+        var includeApiKey = true
+        var connection: HttpURLConnection? = null
         try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 60_000
-            connection.instanceFollowRedirects = true
-            val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("Torrent download failed (HTTP $code).")
-            destination.outputStream().buffered().use { output ->
-                BufferedInputStream(connection.inputStream).use { input -> input.copyTo(output) }
+            repeat(6) { attempt ->
+                connection = open(current.toString(), includeApiKey)
+                connection!!.connectTimeout = 15_000
+                connection!!.readTimeout = 60_000
+                connection!!.instanceFollowRedirects = false
+                val code = connection!!.responseCode
+                if (code in 300..399) {
+                    val location = connection!!.getHeaderField("Location")
+                        ?: throw IllegalStateException("Torrent redirect did not include a destination.")
+                    val next = URL(current, location)
+                    if (!next.host.equals(current.host, ignoreCase = true)) includeApiKey = false
+                    connection!!.disconnect()
+                    connection = null
+                    current = next
+                    if (attempt == 5) throw IllegalStateException("Too many torrent download redirects.")
+                } else {
+                    if (code !in 200..299) throw IllegalStateException("Torrent download failed (HTTP $code).")
+                    destination.outputStream().buffered().use { output ->
+                        BufferedInputStream(connection!!.inputStream).use { input -> input.copyTo(output) }
+                    }
+                    require(destination.length() in 1..(32L * 1024L * 1024L)) { "Downloaded file is not a valid-sized .torrent file." }
+                    return destination
+                }
             }
-            require(destination.length() in 1..(32L * 1024L * 1024L)) { "Downloaded file is not a valid-sized .torrent file." }
-            return destination
-        } finally { connection.disconnect() }
+            throw IllegalStateException("Torrent download redirect failed.")
+        } finally { connection?.disconnect() }
     }
 
     private fun requestJson(url: String): Any {
@@ -81,9 +98,9 @@ class ProwlarrClient(baseUrl: String, private val apiKey: String) {
         } finally { connection.disconnect() }
     }
 
-    private fun open(url: String): HttpURLConnection =
+    private fun open(url: String, includeApiKey: Boolean = true): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
-            setRequestProperty("X-Api-Key", apiKey)
+            if (includeApiKey) setRequestProperty("X-Api-Key", apiKey)
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Haven-Android")
         }
