@@ -35,6 +35,12 @@ class ReleaseParserTest {
         assertEquals("720P", result.quality)
     }
 
+    @Test fun preservesWebDlSourceWhenThereIsNoReleaseGroup() {
+        val result = parser.parse("Example.Show.S02E05.1080p.WEB-DL")
+        assertEquals("WEB-DL", result.source)
+        assertNull(result.releaseGroup)
+    }
+
     @Test fun parsesSeasonPack() {
         val result = parser.parse("Example.Show.S03.1080p.WEB-DL")
         assertEquals(ReleaseKind.SEASON, result.kind)
