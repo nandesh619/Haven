@@ -211,9 +211,11 @@ class MainActivity : Activity() {
                 val info = TorrentInfo(torrentFile)
                 try {
                     val destination = File(getExternalFilesDir(null) ?: filesDir, "downloads").apply { mkdirs() }
-                    manager.download(info, destination)
-                    val handle = manager.getTorrentHandles().lastOrNull()
-                        ?: throw IllegalStateException("libtorrent did not return an active torrent handle.")
+                    val existing = manager.find(info)
+                    val handle = existing ?: run {
+                        manager.download(info, destination)
+                        manager.find(info)
+                    } ?: throw IllegalStateException("libtorrent did not return the newly added torrent handle.")
                     torrentHandle = handle
                     val status = handle.status()
                     runOnUiThread {
