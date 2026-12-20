@@ -10,10 +10,13 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -48,7 +51,15 @@ class MainActivity : Activity() {
             setOnClickListener { openLibraryFolderPicker() }
         })
         content.addView(Button(this).apply {
-            text = "Scan Media Library"
+            text = "Add Monitored Movie"
+            setOnClickListener { showAddMovieDialog() }
+        })
+        content.addView(Button(this).apply {
+            text = "Add Monitored Episode"
+            setOnClickListener { showAddEpisodeDialog() }
+        })
+        content.addView(Button(this).apply {
+            text = "Scan & Find Missing Media"
             setOnClickListener { scanMediaLibrary() }
         })
         content.addView(Button(this).apply {
@@ -114,28 +125,135 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQUEST_LIBRARY_FOLDER)
     }
 
+    private fun showAddMovieDialog() {
+        val titleInput = EditText(this).apply { hint = "Movie title" }
+        val yearInput = EditText(this).apply { hint = "Release year (optional)"; inputType = 2 }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 8, 32, 0)
+            addView(titleInput)
+            addView(yearInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Monitor a movie")
+            .setView(fields)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Add") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                val year = yearInput.text.toString().trim().toIntOrNull()
+                if (title.isBlank()) {
+                    output.text = "Movie title cannot be empty."
+                } else {
+                    val items = readCatalog("movies")
+                    items.put(JSONObject().put("id", "movie-" + java.util.UUID.randomUUID()).put("title", title).put("year", year ?: JSONObject.NULL).put("monitored", true))
+                    writeCatalog("movies", items)
+                    output.text = "Monitoring movie: $title"
+                }
+            }.show()
+    }
+
+    private fun showAddEpisodeDialog() {
+        val seriesInput = EditText(this).apply { hint = "Series title" }
+        val seasonInput = EditText(this).apply { hint = "Season number"; inputType = 2 }
+        val episodeInput = EditText(this).apply { hint = "Episode number"; inputType = 2 }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 8, 32, 0)
+            addView(seriesInput)
+            addView(seasonInput)
+            addView(episodeInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Monitor an episode")
+            .setView(fields)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Add") { _, _ ->
+                val series = seriesInput.text.toString().trim()
+                val season = seasonInput.text.toString().trim().toIntOrNull()
+                val episode = episodeInput.text.toString().trim().toIntOrNull()
+                if (series.isBlank() || season == null || episode == null || season < 0 || episode < 1) {
+                    output.text = "Enter a series title, season (0 or higher), and episode (1 or higher)."
+                } else {
+                    val items = readCatalog("episodes")
+                    items.put(JSONObject().put("id", "episode-" + java.util.UUID.randomUUID()).put("seriesTitle", series).put("season", season).put("episode", episode).put("monitored", true).put("aired", true))
+                    writeCatalog("episodes", items)
+                    output.text = "Monitoring $series S%02dE%02d".format(season, episode)
+                }
+            }.show()
+    }
+
+    private fun readCatalog(key: String): JSONArray {
+        val raw = getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE).getString(key, "[]") ?: "[]"
+        return runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+    }
+
+    private fun writeCatalog(key: String, items: JSONArray) {
+        getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE).edit().putString(key, items.toString()).apply()
+    }
+
     private fun scanMediaLibrary() {
         val rawUri = getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE).getString(LIBRARY_TREE_URI, null)
         if (rawUri.isNullOrBlank()) {
             output.text = "Select a media library folder first."
             return
         }
-        output.text = "Scanning selected folder…"
+        output.text = "Scanning and matching your media library…"
         executor.execute {
             val report = runCatching {
-                val result = dev.haven.app.library.SafLibraryScanner(contentResolver).scan(Uri.parse(rawUri))
-                val videos = result.videoFiles
-                buildString {
-                    appendLine("MEDIA LIBRARY SCAN")
-                    appendLine("Files inspected: ${result.files.size}")
-                    appendLine("Video files found: ${videos.size}")
-                    appendLine("Folders inaccessible: ${result.inaccessibleFolders}")
-                    if (result.truncated) appendLine("Scan limit reached (20,000 files); results are partial.")
-                    appendLine()
-                    videos.take(30).forEach { appendLine("• ${it.displayName}") }
-                    if (videos.size > 30) appendLine("…and ${videos.size - 30} more")
+                val scan = dev.haven.app.library.SafLibraryScanner(contentResolver).scan(Uri.parse(rawUri))
+                val videos = scan.videoFiles
+                val movieJson = readCatalog("movies")
+                val episodeJson = readCatalog("episodes")
+                val movies = (0 until movieJson.length()).mapNotNull { index ->
+                    val item = movieJson.optJSONObject(index) ?: return@mapNotNull null
+                    dev.haven.app.search.MonitoredMovie(
+                        id = item.optString("id"),
+                        title = item.optString("title"),
+                        year = if (item.isNull("year")) null else item.optInt("year"),
+                        monitored = item.optBoolean("monitored", true)
+                    )
                 }
-            }.getOrElse { "Library scan failed: ${it.message ?: it.javaClass.simpleName}" }
+                val episodes = (0 until episodeJson.length()).mapNotNull { index ->
+                    val item = episodeJson.optJSONObject(index) ?: return@mapNotNull null
+                    dev.haven.app.search.MonitoredEpisode(
+                        id = item.optString("id"),
+                        seriesTitle = item.optString("seriesTitle"),
+                        season = item.optInt("season"),
+                        episode = item.optInt("episode"),
+                        monitored = item.optBoolean("monitored", true),
+                        aired = item.optBoolean("aired", true)
+                    )
+                }
+                val reconciliation = dev.haven.app.library.LibraryReconciler().reconcile(
+                    movies, episodes, videos.map { it.displayName }
+                )
+                val requests = dev.haven.app.search.MissingMediaSearchPlanner().plan(
+                    movies, episodes, reconciliation.snapshot
+                )
+                buildString {
+                    appendLine("HAVEN LIBRARY RECONCILIATION")
+                    appendLine("Files inspected: ${scan.files.size}")
+                    appendLine("Video files found: ${videos.size}")
+                    appendLine("Monitored movies: ${movies.size}")
+                    appendLine("Monitored episodes: ${episodes.size}")
+                    appendLine("Matched movies: ${reconciliation.snapshot.availableMovieIds.size}")
+                    appendLine("Matched episodes: ${reconciliation.snapshot.availableEpisodeIds.size}")
+                    appendLine("Missing search targets: ${requests.size}")
+                    appendLine("Folders inaccessible: ${scan.inaccessibleFolders}")
+                    if (scan.truncated) appendLine("WARNING: scan stopped at 20,000 files; results are partial.")
+                    if (reconciliation.unmatchedVideoFiles.isNotEmpty()) {
+                        appendLine()
+                        appendLine("UNMATCHED VIDEO FILES (first 20)")
+                        reconciliation.unmatchedVideoFiles.take(20).forEach { appendLine("• ${it}") }
+                    }
+                    if (requests.isNotEmpty()) {
+                        appendLine()
+                        appendLine("MISSING MEDIA — SEARCH PLAN ONLY")
+                        requests.forEach { appendLine("• ${it.query}") }
+                        appendLine("Nothing has been downloaded or queued.")
+                    }
+                }
+            }.getOrElse { "Library reconciliation failed: ${it.message ?: it.javaClass.simpleName}" }
             runOnUiThread { if (isUiAlive()) output.text = report }
         }
     }
