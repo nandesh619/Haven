@@ -16,6 +16,13 @@ class CardigannFieldFiltersTest {
         assertEquals("ID:ABC!", CardigannFieldFilters.apply("foo | bar |  abc ", filters))
     }
 
+    @Test fun supportsCardigannReReplaceKeywordFilter() {
+        val filters = listOf(
+            mapOf("name" to "re_replace", "args" to listOf("[^a-zA-Z0-9]+", "*"))
+        )
+        assertEquals("The*Matrix*1999", CardigannFieldFilters.apply("The Matrix: 1999", filters))
+    }
+
     @Test fun rejectsNestedQuantifierRegex() {
         val filters = listOf(mapOf("name" to "replace", "args" to listOf("(a+)+", "b")))
         assertThrows(IllegalArgumentException::class.java) {
