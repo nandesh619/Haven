@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, "spike/jlibtorrent-android", "feature/torrent-metadata-import", "feature/torrent-download-controls"]
+    branches: [main, "spike/jlibtorrent-android", "feature/torrent-metadata-import", "feature/torrent-download-controls", "feature/persistent-downloads"]
   pull_request:
     branches: [main]
   workflow_dispatch:
