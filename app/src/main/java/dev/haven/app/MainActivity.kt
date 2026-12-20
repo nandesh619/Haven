@@ -125,6 +125,7 @@ class MainActivity : Activity() {
             ))
         }
         setContentView(scroll)
+        restoreSavedTorrent()
     }
 
     private fun openTorrentPicker() {
@@ -179,6 +180,11 @@ class MainActivity : Activity() {
             try {
                 torrentName = info.name()
                 savedTorrentFile = storedTorrent
+                getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_TORRENT_PATH, storedTorrent.absolutePath)
+                    .putString(KEY_TORRENT_NAME, torrentName)
+                    .putString(KEY_CONTROL_STATE, "READY")
+                    .apply()
                 val files = info.files()
                 val report = StringBuilder()
                 report.appendLine("TORRENT METADATA: PARSED")
@@ -237,6 +243,7 @@ class MainActivity : Activity() {
                     handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
                     torrentHandle = handle
                     controlState = "DOWNLOADING"
+                    persistTorrentState("DOWNLOADING")
                     val status = handle.status()
                     runOnUiThread {
                         if (!isFinishing) {
@@ -268,6 +275,7 @@ class MainActivity : Activity() {
             try {
                 action(handle)
                 controlState = label.uppercase(java.util.Locale.US)
+                persistTorrentState(controlState)
                 val status = handle.status()
                 runOnUiThread {
                     if (!isFinishing) {
@@ -313,6 +321,7 @@ class MainActivity : Activity() {
                 }
                 torrentHandle = null
                 controlState = "REMOVED"
+                getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit().clear().apply()
                 stopStatusUpdates()
                 runOnUiThread {
                     if (!isFinishing) {
@@ -329,6 +338,70 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun persistTorrentState(state: String) {
+        val file = savedTorrentFile ?: return
+        getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_TORRENT_PATH, file.absolutePath)
+            .putString(KEY_TORRENT_NAME, torrentName)
+            .putString(KEY_CONTROL_STATE, state)
+            .apply()
+    }
+
+    /** Re-add the last selected torrent on launch; existing data is checked by libtorrent. */
+    private fun restoreSavedTorrent() {
+        val prefs = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
+        val path = prefs.getString(KEY_TORRENT_PATH, null) ?: return
+        val file = File(path)
+        if (!file.isFile) {
+            prefs.edit().clear().apply()
+            output.text = "Previous torrent metadata was not found. Select the .torrent file again."
+            return
+        }
+        val previousState = prefs.getString(KEY_CONTROL_STATE, "READY") ?: "READY"
+        savedTorrentFile = file
+        torrentName = prefs.getString(KEY_TORRENT_NAME, file.name) ?: file.name
+        output.text = "Restoring previous torrent…"
+        startButton.isEnabled = false
+        executor.execute {
+            try {
+                val manager = sessionManager ?: SessionManager().also { it.start(); sessionManager = it }
+                val info = TorrentInfo(file)
+                try {
+                    val destination = File(getExternalFilesDir(null) ?: filesDir, "downloads").apply { mkdirs() }
+                    val existing = manager.find(info)
+                    val handle = existing ?: run { manager.download(info, destination); manager.find(info) }
+                        ?: throw IllegalStateException("libtorrent did not return the restored torrent handle.")
+                    handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
+                    if (previousState == "PAUSED" || previousState.startsWith("STOPPED")) handle.pause()
+                    torrentHandle = handle
+                    controlState = when {
+                        previousState == "PAUSED" -> "PAUSED"
+                        previousState.startsWith("STOPPED") -> "STOPPED — DATA KEPT"
+                        else -> "DOWNLOADING"
+                    }
+                    persistTorrentState(controlState)
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            startButton.isEnabled = false
+                            pauseButton.isEnabled = true
+                            resumeButton.isEnabled = true
+                            stopButton.isEnabled = true
+                            removeButton.isEnabled = true
+                            output.text = "TORRENT RESTORED\nName: $torrentName\nPrevious control state: $controlState\nExisting data will be checked by libtorrent."
+                            startStatusUpdates()
+                        }
+                    }
+                } finally { info.close() }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    if (!isFinishing) {
+                        output.text = "TORRENT RESTORE FAILED\n${error.javaClass.simpleName}: ${error.message ?: "No details"}\nSelect the torrent again to retry."
+                        startButton.isEnabled = true
+                    }
+                }
+            }
+        }
+    }
     private fun startStatusUpdates() {
         if (statusPolling) return
         statusPolling = true
@@ -436,6 +509,10 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_TORRENT = 4102
+        private const val STATE_PREFS = "haven_download_state"
+        private const val KEY_TORRENT_PATH = "torrent_path"
+        private const val KEY_TORRENT_NAME = "torrent_name"
+        private const val KEY_CONTROL_STATE = "control_state"
         private const val MAX_TORRENT_BYTES = 32L * 1024L * 1024L
         private const val MAX_DISPLAYED_FILES = 100
     }
