@@ -12,8 +12,8 @@ android {
         applicationId = "dev.haven.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.7.0"
+        versionCode = 9
+        versionName = "0.8.0"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -26,5 +26,6 @@ android {
 }
 dependencies {
     implementation("com.frostwire:jlibtorrent-android:2.1.3.4@aar")
+    implementation("org.yaml:snakeyaml:2.3")
     testImplementation("junit:junit:4.13.2")
 }

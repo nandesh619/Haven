@@ -23,14 +23,17 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] Add size/runtime evaluation and explainable rejection reasons.
 - [ ] Add property-based and regression tests.
 
-## M3 — Indexer interoperability
-- [x] Implement initial native Torznab search client and normalized result model.
-- [x] Add bounded response handling and secure XML parser settings.
-- [x] Add JVM fixtures for parsing and validation.
-- [x] Import enabled torrent indexers from Prowlarr into Haven's local catalog.\n- [ ] Add Torznab capability discovery.
-- [x] Persist imported Torznab indexers locally.\n- [ ] Add user-managed indexer settings and edit/remove UI.
-- [ ] Add concurrent multi-indexer search and result aggregation.
-- [ ] Validate adapters against lawful public indexer endpoints.
+## M3 — Native indexer engine
+- [x] Keep existing Torznab client and optional Prowlarr import.
+- [x] Add safe Cardigann YAML parsing for the v11 definition shape.
+- [x] Extract definition metadata, search paths, inputs, rows, fields and download selectors.
+- [x] Enforce definition size, alias, duplicate-key and nesting limits.
+- [ ] Implement bounded template evaluation for common Cardigann expressions.
+- [ ] Implement HTML parsing, selectors and the first safe filter set.
+- [ ] Add remote definition catalogue and update/cache mechanism.
+- [ ] Add native indexer browser, enable/disable and test controls.
+- [ ] Add bounded concurrent search, result aggregation and deduplication.
+- [ ] Validate compatible adapters against lawful public indexer endpoints.
 
 ## M4 — Library and metadata
 - [ ] Movie and series models with Room persistence.
@@ -62,5 +65,4 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] Security review and recovery procedure.
 
 ## Initial non-goals
-
 Multi-device compatibility, public cloud accounts, subscriptions, Play Store distribution, Docker/Linux userspace, transcoding and remote access enabled by default.
