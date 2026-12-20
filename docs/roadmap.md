@@ -37,9 +37,15 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] SAF-granted removable-storage support.
 
 ## M5 — Download subsystem
-- [ ] Evaluate native Android libraries and licensing.
-- [ ] Queue, pause/resume, retry and integrity reporting.
-- [ ] Validate background execution and storage on the tablet.
+- [x] Evaluate native Android libraries and licensing (jlibtorrent Android ARM64 spike).
+- [x] Import .torrent metadata and start real transfers.
+- [x] Add pause, resume, stop and remove controls; validate live transfers on stock ARM64 Android.
+- [x] Persist selected torrent metadata and last control state; re-add the torrent on app relaunch (initial recovery implementation).
+- [ ] Verify partial-data recheck and recovery after force-stop/process death on device.
+- [ ] Persist libtorrent fast-resume data and handle resume alerts safely.
+- [ ] Move the session into a correctly typed Android foreground service.
+- [ ] Validate notification, background execution, battery restrictions and reboot recovery.
+- [ ] Validate removable-storage destinations and disconnection/reconnection on the Realme Pad.
 
 ## M6 — Streaming
 - [ ] Evaluate Android-native HTTP serving and playback components.
