@@ -7,7 +7,7 @@ import org.junit.Test
 class CardigannTemplateEngineTest {
     private val engine = CardigannTemplateEngine()
     private val context = CardigannTemplateContext(
-        keywords = "open source",
+        keywords = "Open Source",
         query = mapOf("Season" to "2", "Ep" to "4"),
         config = mapOf("sort" to "seeders"),
         todayYear = 2026
@@ -16,7 +16,7 @@ class CardigannTemplateEngineTest {
     @Test
     fun expandsSupportedValues() {
         assertEquals(
-            "search/open source/2/4/seeders/2026",
+            "search/Open Source/2/4/seeders/2026",
             engine.render(
                 "search/{{ .Keywords }}/{{ .Query.Season }}/{{ .Query.Ep }}/{{ .Config.sort }}/{{ .Today.Year }}",
                 context
@@ -25,9 +25,30 @@ class CardigannTemplateEngineTest {
     }
 
     @Test
+    fun appliesUriAndCaseFiltersInOrder() {
+        assertEquals(
+            "open%20source/OPEN SOURCE",
+            engine.render("{{ .Keywords | lower | uri }}/{{ .Keywords | upper }}", context)
+        )
+    }
+
+    @Test
+    fun trimsValues() {
+        val spaced = context.copy(keywords = "  title  ")
+        assertEquals("title", engine.render("{{ .Keywords | trim }}", spaced))
+    }
+
+    @Test
     fun rejectsUnsupportedControlFlowInsteadOfSilentlyCorruptingPath() {
         assertThrows(IllegalArgumentException::class.java) {
             engine.render("{{ if .Keywords }}search{{ end }}", context)
+        }
+    }
+
+    @Test
+    fun rejectsUnsupportedFilters() {
+        assertThrows(IllegalArgumentException::class.java) {
+            engine.render("{{ .Keywords | shell }}", context)
         }
     }
 
