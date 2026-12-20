@@ -46,7 +46,7 @@ class MainActivity : Activity() {
             setPadding(28, 32, 28, 32)
         }
         content.addView(TextView(this).apply {
-            text = "HAVEN — TORRENT ENGINE SPIKE"
+            text = "HAVEN — TORRENT ENGINE SPIKE\nVersion ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
             textSize = 22f
         })
         content.addView(TextView(this).apply {
