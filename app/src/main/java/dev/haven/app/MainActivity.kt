@@ -241,6 +241,8 @@ class MainActivity : Activity() {
                     } ?: throw IllegalStateException("libtorrent did not return the newly added torrent handle.")
                     // Manual controls require disabling libtorrent auto-management; otherwise it may resume a paused torrent.
                     handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
+                    // A newly added torrent is not auto-managed; explicitly resume it so Start works.
+                    handle.resume()
                     torrentHandle = handle
                     controlState = "DOWNLOADING"
                     persistTorrentState("DOWNLOADING")
