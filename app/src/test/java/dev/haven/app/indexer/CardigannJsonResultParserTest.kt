@@ -48,6 +48,14 @@ class CardigannJsonResultParserTest {
         assertEquals("Direct result", result.title)
     }
 
+    @Test fun supportsCardigannJsonRowAttributeEnvelope() {
+        val definition = definition("$.data").copy(rowAttribute = "attributes")
+        val json = """{"data":{"attributes":[{"name":"Nested API release","download":"/download/9"}]}}"""
+        val result = parser.parse(json, "https://example.org", definition).single()
+        assertEquals("Nested API release", result.title)
+        assertEquals("https://example.org/download/9", result.downloadUrl)
+    }
+
     @Test fun rejectsOversizedJson() {
         assertThrows(IllegalArgumentException::class.java) {
             parser.parse(" ".repeat(CardigannJsonResultParser.MAX_JSON_BYTES + 1), "https://example.org", definition())

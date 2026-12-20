@@ -16,7 +16,12 @@ class CardigannJsonResultParser {
             throw IllegalArgumentException("Invalid JSON response.", e)
         }
         val selector = definition.rowSelector ?: throw IllegalArgumentException("Definition has no row selector.")
-        val rows = resolve(root, selector, allowWildcard = true)
+        val selectedRows = resolve(root, selector, allowWildcard = true)
+        // Cardigann JSON APIs often return an envelope (for example data) whose
+        // actual result records live in a named child array (for example attributes).
+        val rows = definition.rowAttribute?.takeIf(String::isNotBlank)?.let { attribute ->
+            selectedRows.flatMap { selected -> resolve(selected, attribute, allowWildcard = true) }
+        } ?: selectedRows
         return rows.take(maxResults).mapNotNull { row ->
             val title = value(row, definition.fields["title"], baseUrl)?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             val download = value(row, definition.fields["download"], baseUrl)
