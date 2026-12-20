@@ -39,7 +39,7 @@ class TorrentDownloadService : Service() {
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); instance = null; super.onDestroy() }
 
     private val notificationRefresh = object : Runnable {
-        override fun run() { refreshNotification(); handler.postDelayed(this, 1500L) }
+        override fun run() { refreshNotification(); handler.postDelayed(this, 3000L) }
     }
 
     private fun createChannel() {
