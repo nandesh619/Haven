@@ -17,6 +17,7 @@ import com.frostwire.jlibtorrent.LibTorrent
 import com.frostwire.jlibtorrent.SessionManager
 import com.frostwire.jlibtorrent.SessionHandle
 import com.frostwire.jlibtorrent.TorrentInfo
+import com.frostwire.jlibtorrent.TorrentFlags
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -36,6 +37,7 @@ class MainActivity : Activity() {
     private var torrentHandle: com.frostwire.jlibtorrent.TorrentHandle? = null
     private var savedTorrentFile: File? = null
     private var torrentName: String = ""
+    @Volatile private var controlState: String = "NOT STARTED"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -231,11 +233,14 @@ class MainActivity : Activity() {
                         manager.download(info, destination)
                         manager.find(info)
                     } ?: throw IllegalStateException("libtorrent did not return the newly added torrent handle.")
+                    // Manual controls require disabling libtorrent auto-management; otherwise it may resume a paused torrent.
+                    handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
                     torrentHandle = handle
+                    controlState = "DOWNLOADING"
                     val status = handle.status()
                     runOnUiThread {
                         if (!isFinishing) {
-                            output.text = "DOWNLOAD ADDED\nName: $torrentName\\nDestination: $destination\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\n\\nUse Pause, Resume, Stop or Remove below. Stop keeps downloaded data."
+                            output.text = "DOWNLOAD ADDED\nName: $torrentName\nDestination: $destination\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\n\nUse Pause, Resume, Stop or Remove below. Stop keeps downloaded data."
                             pauseButton.isEnabled = true
                             resumeButton.isEnabled = true
                             stopButton.isEnabled = true
@@ -262,10 +267,11 @@ class MainActivity : Activity() {
         executor.execute {
             try {
                 action(handle)
+                controlState = label.uppercase(java.util.Locale.US)
                 val status = handle.status()
                 runOnUiThread {
                     if (!isFinishing) {
-                        output.text = "TORRENT: $label\nName: $torrentName\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\nDownloaded: ${formatBytes(status.totalDone())}\\n\\nStop pauses transfers and keeps data in this app session. Process-restart resume is not implemented yet."
+                        output.text = "TORRENT: $label\nName: $torrentName\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\nDownloaded: ${formatBytes(status.totalDone())}\n\nStop pauses transfers and keeps data in this app session. Process-restart resume is not implemented yet."
                         pauseButton.isEnabled = true
                         resumeButton.isEnabled = true
                         stopButton.isEnabled = true
@@ -306,6 +312,7 @@ class MainActivity : Activity() {
                     manager.remove(handle)
                 }
                 torrentHandle = null
+                controlState = "REMOVED"
                 stopStatusUpdates()
                 runOnUiThread {
                     if (!isFinishing) {
@@ -342,7 +349,7 @@ class MainActivity : Activity() {
                     val progress = (snapshot.progress() * 1000).toInt().coerceIn(0, 1000)
                     val error = snapshot.errorCode()
                     val errorText = if (error.isError()) "\nTorrent error: ${error.message()}" else ""
-                    val report = "TORRENT STATUS\nName: $torrentName\nState: ${snapshot.state()}\nProgress: ${"%.1f".format(java.util.Locale.US, snapshot.progress() * 100.0)}%\nDownloaded: ${formatBytes(snapshot.totalDone())} / ${formatBytes(snapshot.totalWanted())}\nDownload: ${formatRate(snapshot.downloadRate().toLong())}\nUpload: ${formatRate(snapshot.uploadRate().toLong())}\nConnected peers: ${snapshot.numPeers()} (connections: ${snapshot.numConnections()})\nSeeds connected: ${snapshot.numSeeds()}\nPeers known: ${snapshot.listPeers()} (seeds known: ${snapshot.listSeeds()})\nTracker: ${snapshot.currentTracker().ifBlank { "waiting for announce / no working tracker yet" }}$errorText"
+                    val report = "TORRENT STATUS\nName: $torrentName\nControl: $controlState\nEngine state: ${snapshot.state()}\nProgress: ${"%.1f".format(java.util.Locale.US, snapshot.progress() * 100.0)}%\nDownloaded: ${formatBytes(snapshot.totalDone())} / ${formatBytes(snapshot.totalWanted())}\nDownload: ${formatRate(snapshot.downloadRate().toLong())}\nUpload: ${formatRate(snapshot.uploadRate().toLong())}\nConnected peers: ${snapshot.numPeers()} (connections: ${snapshot.numConnections()})\nSeeds connected: ${snapshot.numSeeds()}\nPeers known: ${snapshot.listPeers()} (seeds known: ${snapshot.listSeeds()})\nTracker: ${snapshot.currentTracker().ifBlank { "waiting for announce / no working tracker yet" }}$errorText"
                     runOnUiThread {
                         if (!isFinishing && statusPolling) {
                             progressBar.progress = progress
