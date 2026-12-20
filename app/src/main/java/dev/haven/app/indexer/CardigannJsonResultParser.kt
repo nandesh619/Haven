@@ -20,7 +20,9 @@ class CardigannJsonResultParser {
         // Cardigann JSON APIs often return an envelope (for example data) whose
         // actual result records live in a named child array (for example attributes).
         val rows = definition.rowAttribute?.takeIf(String::isNotBlank)?.let { attribute ->
-            selectedRows.flatMap { selected -> resolve(selected, attribute, allowWildcard = true) }
+            selectedRows.flatMap { selected ->
+                resolve(selected, attribute, allowWildcard = true).flatMap(::expandRows)
+            }
         } ?: selectedRows
         return rows.take(maxResults).mapNotNull { row ->
             val title = value(row, definition.fields["title"], baseUrl)?.takeIf(String::isNotBlank) ?: return@mapNotNull null
@@ -42,6 +44,13 @@ class CardigannJsonResultParser {
                 publishDate = value(row, definition.fields["date"], baseUrl)
             )
         }
+    }
+
+    /** A Cardigann row attribute can point to an array envelope or a single row object. */
+    private fun expandRows(value: Any?): List<Any?> = when (value) {
+        is JSONArray -> (0 until value.length()).map(value::opt)
+        is List<*> -> value
+        else -> listOf(value)
     }
 
     private fun value(row: Any?, spec: Map<String, Any?>?, baseUrl: String): String? {

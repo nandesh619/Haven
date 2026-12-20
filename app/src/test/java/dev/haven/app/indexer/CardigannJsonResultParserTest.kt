@@ -56,6 +56,20 @@ class CardigannJsonResultParserTest {
         assertEquals("https://example.org/download/9", result.downloadUrl)
     }
 
+    @Test fun supportsEmptyRowAttributeArray() {
+        val definition = definition("$.data").copy(rowAttribute = "attributes")
+        val json = """{"data":{"attributes":[]}}"""
+        assertEquals(0, parser.parse(json, "https://example.org", definition).size)
+    }
+
+    @Test fun supportsObjectValuedRowAttribute() {
+        val definition = definition("$.data").copy(rowAttribute = "attributes")
+        val json = """{"data":{"attributes":{"name":"Single API release","download":"/download/10"}}}"""
+        val result = parser.parse(json, "https://example.org", definition).single()
+        assertEquals("Single API release", result.title)
+        assertEquals("https://example.org/download/10", result.downloadUrl)
+    }
+
     @Test fun rejectsOversizedJson() {
         assertThrows(IllegalArgumentException::class.java) {
             parser.parse(" ".repeat(CardigannJsonResultParser.MAX_JSON_BYTES + 1), "https://example.org", definition())
