@@ -41,6 +41,17 @@ Milestones are evidence-gated. Complete each with passing CI and target-device v
 - [ ] Queue, pause/resume, retry and integrity reporting.
 - [ ] Validate background execution and storage on the tablet.
 
+## M5A — Automatic library search
+- [ ] Reconcile monitored movies and individual TV episodes against the library.
+- [ ] Create idempotent missing-media search jobs.
+- [ ] Apply per-item cooldowns and bounded indexer concurrency.
+- [ ] Match, deduplicate and rank release candidates with explainable decisions.
+- [ ] Add approval-first queueing, then opt-in automatic queueing.
+- [ ] Add WorkManager scheduling and persisted recovery state.
+- [ ] Add unit, fixture, database and Android lifecycle tests.
+
+Design specification: [Automatic library search](automatic-library-search-specification.md).
+
 ## M6 — Streaming
 - [ ] Evaluate Android-native HTTP serving and playback components.
 - [ ] Local streaming with explicit network binding and access control.
