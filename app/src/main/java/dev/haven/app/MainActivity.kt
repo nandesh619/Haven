@@ -49,6 +49,10 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.prowlarr.ProwlarrActivity::class.java)) }
         })
         content.addView(Button(this).apply {
+            text = "Native Indexers"
+            setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.indexer.NativeIndexerActivity::class.java)) }
+        })
+        content.addView(Button(this).apply {
             text = "Run native engine test"
             setOnClickListener {
                 isEnabled = false
