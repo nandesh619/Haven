@@ -4,10 +4,13 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import com.frostwire.jlibtorrent.LibTorrent
@@ -20,6 +23,9 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var output: TextView
+    private lateinit var progressBar: ProgressBar
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var statusPolling = false
     private lateinit var loadTorrentButton: Button
     private lateinit var startButton: Button
     private lateinit var pauseButton: Button
@@ -95,6 +101,15 @@ class MainActivity : Activity() {
         content.addView(resumeButton)
         content.addView(stopButton)
         content.addView(removeButton)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+            isIndeterminate = false
+            setPadding(0, 16, 0, 8)
+        }
+        content.addView(progressBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         output = TextView(this).apply {
             textSize = 13f
             setPadding(0, 20, 0, 0)
@@ -220,11 +235,13 @@ class MainActivity : Activity() {
                     val status = handle.status()
                     runOnUiThread {
                         if (!isFinishing) {
-                            output.text = "DOWNLOAD ADDED\\nName: $torrentName\\nDestination: $destination\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\n\\nUse Pause, Resume, Stop or Remove below. Stop keeps downloaded data."
+                            output.text = "DOWNLOAD ADDED\nName: $torrentName\\nDestination: $destination\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\n\\nUse Pause, Resume, Stop or Remove below. Stop keeps downloaded data."
                             pauseButton.isEnabled = true
                             resumeButton.isEnabled = true
                             stopButton.isEnabled = true
                             removeButton.isEnabled = true
+                            progressBar.progress = (status.progress() * 1000).toInt().coerceIn(0, 1000)
+                            startStatusUpdates()
                         }
                     }
                 } finally {
@@ -248,7 +265,7 @@ class MainActivity : Activity() {
                 val status = handle.status()
                 runOnUiThread {
                     if (!isFinishing) {
-                        output.text = "TORRENT: $label\\nName: $torrentName\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\nDownloaded: ${formatBytes(status.totalDone())}\\n\\nStop pauses transfers and keeps data in this app session. Process-restart resume is not implemented yet."
+                        output.text = "TORRENT: $label\nName: $torrentName\\nProgress: ${"%.1f".format(java.util.Locale.US, status.progress() * 100.0)}%\\nDownloaded: ${formatBytes(status.totalDone())}\\n\\nStop pauses transfers and keeps data in this app session. Process-restart resume is not implemented yet."
                         pauseButton.isEnabled = true
                         resumeButton.isEnabled = true
                         stopButton.isEnabled = true
@@ -289,6 +306,7 @@ class MainActivity : Activity() {
                     manager.remove(handle)
                 }
                 torrentHandle = null
+                stopStatusUpdates()
                 runOnUiThread {
                     if (!isFinishing) {
                         output.text = if (deleteFiles) "Torrent removed and downloaded files deleted." else "Torrent removed. Downloaded files were kept."
@@ -297,12 +315,47 @@ class MainActivity : Activity() {
                 }
             } catch (error: Throwable) {
                 runOnUiThread {
-                    output.text = "REMOVE FAILED\\n${error.javaClass.simpleName}: ${error.message ?: "No details"}"
+                    output.text = "REMOVE FAILED\n${error.javaClass.simpleName}: ${error.message ?: "No details"}"
                     removeButton.isEnabled = true
                 }
             }
         }
     }
+
+    private fun startStatusUpdates() {
+        if (statusPolling) return
+        statusPolling = true
+        mainHandler.post(statusUpdateRunnable)
+    }
+
+    private fun stopStatusUpdates() {
+        statusPolling = false
+        mainHandler.removeCallbacks(statusUpdateRunnable)
+    }
+
+    private val statusUpdateRunnable = object : Runnable {
+        override fun run() {
+            if (!statusPolling || isFinishing) return
+            executor.execute {
+                val snapshot = try { torrentHandle?.status() } catch (_: Throwable) { null }
+                if (snapshot != null) {
+                    val progress = (snapshot.progress() * 1000).toInt().coerceIn(0, 1000)
+                    val error = snapshot.errorCode()
+                    val errorText = if (error.isError()) "\nTorrent error: \${error.message()}" else ""
+                    val report = "TORRENT STATUS\nName: $torrentName\nState: \${snapshot.state()}\nProgress: \${"%.1f".format(java.util.Locale.US, snapshot.progress() * 100.0)}%\nDownloaded: \${formatBytes(snapshot.totalDone())} / \${formatBytes(snapshot.totalWanted())}\nDownload: \${formatRate(snapshot.downloadRate().toLong())}\nUpload: \${formatRate(snapshot.uploadRate().toLong())}\nConnected peers: \${snapshot.numPeers()} (connections: \${snapshot.numConnections()})\nSeeds connected: \${snapshot.numSeeds()}\nPeers known: \${snapshot.listPeers()} (seeds known: \${snapshot.listSeeds()})\nTracker: \${snapshot.currentTracker().ifBlank { "waiting for announce / no working tracker yet" }}$errorText"
+                    runOnUiThread {
+                        if (!isFinishing && statusPolling) {
+                            progressBar.progress = progress
+                            output.text = report
+                        }
+                    }
+                }
+                if (statusPolling && !isFinishing) mainHandler.postDelayed(statusUpdateRunnable, 1000)
+            }
+        }
+    }
+
+    private fun formatRate(bytesPerSecond: Long): String = "\${formatBytes(bytesPerSecond)}/s"
 
     private fun formatBytes(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"
@@ -369,6 +422,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopStatusUpdates()
         executor.shutdownNow()
         super.onDestroy()
     }
