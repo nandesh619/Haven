@@ -2,6 +2,7 @@ package dev.haven.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -152,12 +153,16 @@ class MainActivity : Activity() {
                 controls.addView(Button(this).apply {
                     text = label
                     setOnClickListener {
-                        isEnabled = false
-                        executor.execute {
-                            runCatching { TorrentRepository.control(this@MainActivity, item.id, action) }
-                                .onFailure { error -> runOnUiThread { output.text = "Control failed: ${error.message}" } }
-                            TorrentDownloadService.refreshNotification()
-                            runOnUiThread { renderTorrents() }
+                        if (action == "REMOVE_DIALOG") {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Remove ${item.name}?")
+                                .setMessage("Keep downloaded data, or delete it too?")
+                                .setNegativeButton("Cancel", null)
+                                .setNeutralButton("Keep files") { _, _ -> runTorrentControl(item.id, "REMOVE_KEEP") }
+                                .setPositiveButton("Delete files") { _, _ -> runTorrentControl(item.id, "REMOVE_DELETE") }
+                                .show()
+                        } else {
+                            runTorrentControl(item.id, action)
                         }
                     }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -169,6 +174,15 @@ class MainActivity : Activity() {
             card.addView(controls)
             list.addView(card)
             list.addView(TextView(this).apply { text = " " })
+        }
+    }
+
+    private fun runTorrentControl(id: String, action: String) {
+        executor.execute {
+            runCatching { TorrentRepository.control(this@MainActivity, id, action) }
+                .onFailure { error -> runOnUiThread { output.text = "Control failed: ${error.message}" } }
+            TorrentDownloadService.refreshNotification()
+            runOnUiThread { renderTorrents() }
         }
     }
 
