@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:usesCleartextTraffic="true"
         android:allowBackup="false"
         android:label="Haven"
         android:supportsRtl="true"
@@ -13,6 +14,7 @@
         <service android:name=".TorrentDownloadService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Long-running peer-to-peer torrent downloads initiated by the user" />
         </service>
+        <activity android:name=".prowlarr.ProwlarrActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
