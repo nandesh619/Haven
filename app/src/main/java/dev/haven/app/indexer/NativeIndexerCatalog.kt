@@ -42,13 +42,17 @@ object NativeIndexerCatalog {
                 runCatching {
                     val source = context.assets.open("$ASSET_DIRECTORY/$filename").bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val definition = parser.parse(source)
+                    // Bundled catalog is deliberately limited to public, explicitly categorized
+                    // torrent sources. Account-based sources are added only after free-access
+                    // terms and login support have been verified.
+                    if (definition.type != "public" || !definition.supportsRequestedMedia) return@runCatching null
                     StoredCardigannDefinition(
                         definition = definition,
                         source = source,
                         enabled = states.getBoolean(definition.id, true),
                         builtIn = true
                     )
-                }.getOrNull()
+                }.getOrNull()?.let { it }
             }
     }
 

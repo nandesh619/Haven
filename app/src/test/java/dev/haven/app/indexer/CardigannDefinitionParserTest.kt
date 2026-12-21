@@ -111,6 +111,46 @@ class CardigannDefinitionParserTest {
     }
 
     @Test
+    fun parsesOnlyExplicitMoviesTvAndXxxCategoryMetadata() {
+        val parsed = parser.parse("""
+            id: categorized
+            name: Categorized
+            type: public
+            links: [https://example.org/]
+            caps:
+              categorymappings:
+                - id: 200
+                  cat: Movies/HD
+                - id: 500
+                  cat: XXX
+                - id: 600
+                  cat: Books
+            search:
+              paths: [search]
+              rows: { selector: "article" }
+              fields:
+                title: { selector: "a" }
+        """.trimIndent())
+        assertEquals(listOf("Movies/HD", "XXX", "Books"), parsed.categoryPaths)
+        assertTrue(parsed.supportsRequestedMedia)
+
+        val unrelated = parser.parse("""
+            id: books-only
+            name: Books Only
+            type: public
+            links: [https://example.org/]
+            caps:
+              categories: { 600: Books }
+            search:
+              paths: [search]
+              rows: { selector: "article" }
+              fields:
+                title: { selector: "a" }
+        """.trimIndent())
+        assertFalse(unrelated.supportsRequestedMedia)
+    }
+
+    @Test
     fun rejectsMissingSearchPaths() {
         assertThrows(IllegalArgumentException::class.java) {
             parser.parse("id: bad\nname: Bad\nsearch: {}")
