@@ -122,10 +122,16 @@ abstract class HavenDatabase : RoomDatabase() {
             }
         }
 
-        private fun parseArray(raw: String?): List<org.json.JSONObject> =
-            runCatching {
-                val array = JSONArray(raw ?: "[]")
-                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-            }.getOrDefault(emptyList())
+        private fun parseArray(raw: String?): List<org.json.JSONObject> {
+            val array = JSONArray(raw ?: "[]")
+            return (0 until array.length()).mapNotNull { index ->
+                val item = array.opt(index)
+                when (item) {
+                    is org.json.JSONObject -> item
+                    org.json.JSONObject.NULL -> null
+                    else -> throw IllegalArgumentException("Legacy catalogue entry at index $index is not an object")
+                }
+            }
+        }
     }
 }
