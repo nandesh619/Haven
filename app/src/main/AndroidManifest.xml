@@ -14,6 +14,7 @@
         <service android:name=".TorrentDownloadService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Long-running peer-to-peer torrent downloads initiated by the user" />
         </service>
+        <activity android:name=".tmdb.TmdbActivity" android:exported="false" />
         <activity android:name=".prowlarr.ProwlarrActivity" android:exported="false" />
         <activity android:name=".indexer.NativeIndexerActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
