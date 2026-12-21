@@ -413,6 +413,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_TORRENT = 4102
         private const val REQUEST_LIBRARY_FOLDER = 4104
+        private const val LIBRARY_PREFS = "haven_media_library"
         private const val LIBRARY_TREE_URI = "tree_uri"
         private const val REQUEST_NOTIFICATIONS = 4103
         private const val REFRESH_INTERVAL_MS = 3000L
