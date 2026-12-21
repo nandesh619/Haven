@@ -38,7 +38,7 @@ class NativeIndexerActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24) }
         root.addView(TextView(this).apply { text = "NATIVE INDEXERS & SEARCH"; textSize = 23f })
         root.addView(TextView(this).apply {
-            text = "Search enabled Torznab endpoints and supported Cardigann definitions directly from Haven."
+            text = "One search searches every enabled built-in and added indexer in parallel."
             textSize = 14f; setPadding(0, 8, 0, 14)
         })
 
@@ -50,7 +50,7 @@ class NativeIndexerActivity : Activity() {
         searchResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(searchResults)
 
-        root.addView(TextView(this).apply { text = "CARDIGANN DEFINITIONS"; textSize = 18f; setPadding(0, 20, 0, 8) })
+        root.addView(TextView(this).apply { text = "INDEXER CATALOG"; textSize = 18f; setPadding(0, 20, 0, 8) })
         root.addView(Button(this).apply { text = "＋ Import Cardigann YAML"; setOnClickListener { openDefinitionPicker() } })
         catalogStatus = TextView(this).apply { setPadding(0, 10, 0, 8); textSize = 13f }
         root.addView(catalogStatus)
@@ -85,7 +85,7 @@ class NativeIndexerActivity : Activity() {
             if (tasks.isEmpty()) {
                 runOnUiThread {
                     if (!isUiAlive()) return@runOnUiThread
-                    searchStatus.text = "No searchable indexers enabled. Import Torznab indexers from Prowlarr or add a supported public Cardigann YAML definition."
+                    searchStatus.text = "No searchable indexers are enabled yet. Enable a supported indexer in the catalog or add a compatible definition."
                 }
                 return@execute
             }
@@ -242,7 +242,7 @@ class NativeIndexerActivity : Activity() {
         })
         if (entries.isEmpty()) {
             catalogList.addView(TextView(this).apply {
-                text = "No Cardigann definitions imported yet. Choose YAML files from Prowlarr/Jackett definitions."
+                text = "No Cardigann sources are available yet. Bundled sources will appear here automatically; optional YAML imports remain supported."
                 setPadding(0, 6, 0, 12)
             })
             return
