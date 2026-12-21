@@ -130,4 +130,47 @@ class CardigannDefinitionParserTest {
             parser.parse("id: '../bad'\nname: Bad\nsearch:\n  paths:\n    - path: search")
         }
     }
+
+    @Test
+    fun bundledEztvDefinitionUsesOnlySupportedDirectSearchFeatures() {
+        val definition = parser.parse(
+            """
+                id: eztv
+                name: EZTV
+                type: public
+                language: en-US
+                links:
+                  - https://eztvx.to/
+                search:
+                  paths:
+                    - path: "search/{{ .Keywords | uri }}"
+                  rows:
+                    selector: "table.forum_header_border tr[name='hover'].forum_header_border:has(a.magnet)"
+                  fields:
+                    title:
+                      selector: "td:nth-child(2) a"
+                      attribute: title
+                      filters:
+                        - name: trim
+                    details:
+                      selector: "td:nth-child(2) a"
+                      attribute: href
+                    download:
+                      selector: "td:nth-child(3) a.magnet"
+                      attribute: href
+                    size:
+                      selector: "td:nth-child(4)"
+                    seeders:
+                      selector: "td:nth-child(6)"
+            """.trimIndent()
+        )
+
+        assertTrue(definition.isDirectSearchSupported)
+        assertTrue(definition.blockingFeatures.isEmpty())
+        assertEquals(
+            "https://eztvx.to/search/Breaking%20Bad",
+            CardigannSearchClient(definition).buildSearchUrl("Breaking Bad")
+        )
+    }
+
 }
