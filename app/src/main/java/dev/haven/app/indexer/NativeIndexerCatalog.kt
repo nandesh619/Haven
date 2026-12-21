@@ -14,7 +14,7 @@ data class StoredCardigannDefinition(
 /**
  * One catalog for bundled and user-imported Cardigann definitions.
  *
- * Bundled definitions live in app/src/main/assets/indexers/*.yml. User enable/disable
+ * Bundled definitions live in the app assets indexers directory. User enable/disable
  * choices are stored separately so app updates can replace definitions without
  * resetting preferences. Bundled entries cannot be removed by the user.
  */
