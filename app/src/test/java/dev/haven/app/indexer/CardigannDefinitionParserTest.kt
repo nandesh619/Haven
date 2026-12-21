@@ -111,6 +111,76 @@ class CardigannDefinitionParserTest {
     }
 
     @Test
+    fun parsesOnlyExplicitMoviesTvAndXxxCategoryMetadata() {
+        val parsed = parser.parse("""
+            id: categorized
+            name: Categorized
+            type: public
+            links: [https://example.org/]
+            caps:
+              categorymappings:
+                - id: 200
+                  cat: Movies/HD
+                - id: 500
+                  cat: XXX
+                - id: 600
+                  cat: Books
+            search:
+              paths: [search]
+              rows: { selector: "article" }
+              fields:
+                title: { selector: "a" }
+        """.trimIndent())
+        assertEquals(listOf("Movies/HD", "XXX", "Books"), parsed.categoryPaths)
+        assertTrue(parsed.supportsRequestedMedia)
+
+        val unrelated = parser.parse("""
+            id: books-only
+            name: Books Only
+            type: public
+            links: [https://example.org/]
+            caps:
+              categories: { 600: Books }
+            search:
+              paths: [search]
+              rows: { selector: "article" }
+              fields:
+                title: { selector: "a" }
+        """.trimIndent())
+        assertFalse(unrelated.supportsRequestedMedia)
+    }
+
+    @Test
+    fun upstreamAcgRipDefinitionIsEligibleForDirectTorrentSearch() {
+        val definition = parser.parse("""
+            id: acgrip
+            name: ACG.RIP
+            description: A public TV torrent indexer
+            language: zh-CN
+            type: public
+            links: [https://acg.rip/]
+            caps:
+              categories: { 1: TV }
+              modes: { search: [q], tv-search: [q, season, ep] }
+            search:
+              paths: [{ path: / }]
+              inputs: { term: "{{ .Keywords }}" }
+              rows: { selector: "tbody tr" }
+              fields:
+                title: { selector: "td.title > span.title a" }
+                details: { selector: "td.title > span.title a", attribute: href }
+                download: { selector: "td.action a", attribute: href }
+                size: { selector: "td.size" }
+                seeders: { text: 1 }
+                leechers: { text: 1 }
+        """.trimIndent())
+        assertTrue(definition.supportsRequestedMedia)
+        assertTrue(definition.isDirectSearchSupported)
+        assertTrue(definition.blockingFeatures.isEmpty())
+        assertEquals("https://acg.rip/", CardigannSearchClient(definition).buildSearchUrl("test"))
+    }
+
+    @Test
     fun rejectsMissingSearchPaths() {
         assertThrows(IllegalArgumentException::class.java) {
             parser.parse("id: bad\nname: Bad\nsearch: {}")
@@ -130,4 +200,47 @@ class CardigannDefinitionParserTest {
             parser.parse("id: '../bad'\nname: Bad\nsearch:\n  paths:\n    - path: search")
         }
     }
+
+    @Test
+    fun bundledEztvDefinitionUsesOnlySupportedDirectSearchFeatures() {
+        val definition = parser.parse(
+            """
+                id: eztv
+                name: EZTV
+                type: public
+                language: en-US
+                links:
+                  - https://eztvx.to/
+                search:
+                  paths:
+                    - path: "search/{{ .Keywords | uri }}"
+                  rows:
+                    selector: "table.forum_header_border tr[name='hover'].forum_header_border:has(a.magnet)"
+                  fields:
+                    title:
+                      selector: "td:nth-child(2) a"
+                      attribute: title
+                      filters:
+                        - name: trim
+                    details:
+                      selector: "td:nth-child(2) a"
+                      attribute: href
+                    download:
+                      selector: "td:nth-child(3) a.magnet"
+                      attribute: href
+                    size:
+                      selector: "td:nth-child(4)"
+                    seeders:
+                      selector: "td:nth-child(6)"
+            """.trimIndent()
+        )
+
+        assertTrue(definition.isDirectSearchSupported)
+        assertTrue(definition.blockingFeatures.isEmpty())
+        assertEquals(
+            "https://eztvx.to/search/Breaking%20Bad",
+            CardigannSearchClient(definition).buildSearchUrl("Breaking Bad")
+        )
+    }
+
 }
