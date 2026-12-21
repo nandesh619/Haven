@@ -15,6 +15,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
+import dev.haven.app.library.HavenDatabase
+import dev.haven.app.library.MonitoredMovieEntity
+import dev.haven.app.library.MonitoredEpisodeEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -22,6 +25,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var libraryDatabase: HavenDatabase
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var content: LinearLayout
     private lateinit var summary: TextView
@@ -32,6 +36,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        libraryDatabase = HavenDatabase.get(this)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 28, 28, 28) }
         content.addView(TextView(this).apply {
             text = "HAVEN — MULTI-TORRENT\nVersion ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
@@ -101,6 +106,7 @@ class MainActivity : Activity() {
         }
         TorrentDownloadService.start(this)
         executor.execute {
+            runCatching { HavenDatabase.migrateLegacyCatalog(this, libraryDatabase) }
             runCatching { TorrentRepository.restore(this) }
             runOnUiThread { if (isUiAlive()) renderTorrents() }
         }
@@ -144,10 +150,17 @@ class MainActivity : Activity() {
                 if (title.isBlank()) {
                     output.text = "Movie title cannot be empty."
                 } else {
-                    val items = readCatalog("movies")
-                    items.put(JSONObject().put("id", "movie-" + java.util.UUID.randomUUID()).put("title", title).put("year", year ?: JSONObject.NULL).put("monitored", true))
-                    writeCatalog("movies", items)
-                    output.text = "Monitoring movie: $title"
+                    val movie = MonitoredMovieEntity(
+                        id = "movie-" + java.util.UUID.randomUUID(),
+                        title = title,
+                        year = year,
+                        monitored = true
+                    )
+                    executor.execute {
+                        runCatching { libraryDatabase.mediaLibraryDao().insertMovie(movie) }
+                            .onSuccess { runOnUiThread { if (isUiAlive()) output.text = "Monitoring movie: $title" } }
+                            .onFailure { error -> runOnUiThread { if (isUiAlive()) output.text = "Could not save movie: ${error.message}" } }
+                    }
                 }
             }.show()
     }
@@ -174,21 +187,21 @@ class MainActivity : Activity() {
                 if (series.isBlank() || season == null || episode == null || season < 0 || episode < 1) {
                     output.text = "Enter a series title, season (0 or higher), and episode (1 or higher)."
                 } else {
-                    val items = readCatalog("episodes")
-                    items.put(JSONObject().put("id", "episode-" + java.util.UUID.randomUUID()).put("seriesTitle", series).put("season", season).put("episode", episode).put("monitored", true).put("aired", true))
-                    writeCatalog("episodes", items)
-                    output.text = "Monitoring $series S%02dE%02d".format(season, episode)
+                    val monitoredEpisode = MonitoredEpisodeEntity(
+                        id = "episode-" + java.util.UUID.randomUUID(),
+                        seriesTitle = series,
+                        season = season,
+                        episode = episode,
+                        monitored = true,
+                        aired = true
+                    )
+                    executor.execute {
+                        runCatching { libraryDatabase.mediaLibraryDao().insertEpisode(monitoredEpisode) }
+                            .onSuccess { runOnUiThread { if (isUiAlive()) output.text = "Monitoring $series S%02dE%02d".format(season, episode) } }
+                            .onFailure { error -> runOnUiThread { if (isUiAlive()) output.text = "Could not save episode: ${error.message}" } }
+                    }
                 }
             }.show()
-    }
-
-    private fun readCatalog(key: String): JSONArray {
-        val raw = getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE).getString(key, "[]") ?: "[]"
-        return runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
-    }
-
-    private fun writeCatalog(key: String, items: JSONArray) {
-        getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE).edit().putString(key, items.toString()).apply()
     }
 
     private fun scanMediaLibrary() {
@@ -202,26 +215,12 @@ class MainActivity : Activity() {
             val report = runCatching {
                 val scan = dev.haven.app.library.SafLibraryScanner(contentResolver).scan(Uri.parse(rawUri))
                 val videos = scan.videoFiles
-                val movieJson = readCatalog("movies")
-                val episodeJson = readCatalog("episodes")
-                val movies = (0 until movieJson.length()).mapNotNull { index ->
-                    val item = movieJson.optJSONObject(index) ?: return@mapNotNull null
-                    dev.haven.app.search.MonitoredMovie(
-                        id = item.optString("id"),
-                        title = item.optString("title"),
-                        year = if (item.isNull("year")) null else item.optInt("year"),
-                        monitored = item.optBoolean("monitored", true)
-                    )
+                val movies = libraryDatabase.mediaLibraryDao().movies().map {
+                    dev.haven.app.search.MonitoredMovie(it.id, it.title, it.year, it.monitored)
                 }
-                val episodes = (0 until episodeJson.length()).mapNotNull { index ->
-                    val item = episodeJson.optJSONObject(index) ?: return@mapNotNull null
+                val episodes = libraryDatabase.mediaLibraryDao().episodes().map {
                     dev.haven.app.search.MonitoredEpisode(
-                        id = item.optString("id"),
-                        seriesTitle = item.optString("seriesTitle"),
-                        season = item.optInt("season"),
-                        episode = item.optInt("episode"),
-                        monitored = item.optBoolean("monitored", true),
-                        aired = item.optBoolean("aired", true)
+                        it.id, it.seriesTitle, it.season, it.episode, it.monitored, it.aired
                     )
                 }
                 val reconciliation = dev.haven.app.library.LibraryReconciler().reconcile(
@@ -414,7 +413,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_TORRENT = 4102
         private const val REQUEST_LIBRARY_FOLDER = 4104
-        private const val LIBRARY_PREFS = "haven_media_library"
         private const val LIBRARY_TREE_URI = "tree_uri"
         private const val REQUEST_NOTIFICATIONS = 4103
         private const val REFRESH_INTERVAL_MS = 3000L
