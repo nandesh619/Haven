@@ -68,6 +68,10 @@ class MainActivity : Activity() {
             setOnClickListener { scanMediaLibrary() }
         })
         content.addView(Button(this).apply {
+            text = "TMDB Discovery & Import"
+            setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.tmdb.TmdbActivity::class.java)) }
+        })
+        content.addView(Button(this).apply {
             text = "Prowlarr Search"
             setOnClickListener { startActivity(Intent(this@MainActivity, dev.haven.app.prowlarr.ProwlarrActivity::class.java)) }
         })
