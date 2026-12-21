@@ -34,7 +34,6 @@ data class CardigannDefinition(
     /** True when upstream category metadata explicitly includes Movies, TV, or XXX. */
     val supportsRequestedMedia: Boolean
         get() = categoryPaths.any { it == "Movies" || it.startsWith("Movies/") || it == "TV" || it.startsWith("TV/") || it == "XXX" || it.startsWith("XXX/") }
- {
     /**
      * Features that actually prevent direct search execution right now.
      * Templated inputs/paths and simple JSON array selectors are already handled
