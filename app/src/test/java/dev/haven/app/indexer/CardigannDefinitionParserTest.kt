@@ -151,6 +151,36 @@ class CardigannDefinitionParserTest {
     }
 
     @Test
+    fun upstreamAcgRipDefinitionIsEligibleForDirectTorrentSearch() {
+        val definition = parser.parse("""
+            id: acgrip
+            name: ACG.RIP
+            description: A public TV torrent indexer
+            language: zh-CN
+            type: public
+            links: [https://acg.rip/]
+            caps:
+              categories: { 1: TV }
+              modes: { search: [q], tv-search: [q, season, ep] }
+            search:
+              paths: [{ path: / }]
+              inputs: { term: "{{ .Keywords }}" }
+              rows: { selector: "tbody tr" }
+              fields:
+                title: { selector: "td.title > span.title a" }
+                details: { selector: "td.title > span.title a", attribute: href }
+                download: { selector: "td.action a", attribute: href }
+                size: { selector: "td.size" }
+                seeders: { text: 1 }
+                leechers: { text: 1 }
+        """.trimIndent())
+        assertTrue(definition.supportsRequestedMedia)
+        assertTrue(definition.isDirectSearchSupported)
+        assertTrue(definition.blockingFeatures.isEmpty())
+        assertEquals("https://acg.rip/", CardigannSearchClient(definition).buildSearchUrl("test"))
+    }
+
+    @Test
     fun rejectsMissingSearchPaths() {
         assertThrows(IllegalArgumentException::class.java) {
             parser.parse("id: bad\nname: Bad\nsearch: {}")

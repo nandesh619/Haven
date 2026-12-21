@@ -1,0 +1,35 @@
+id: acgrip
+name: ACG.RIP
+description: Public TV torrent indexer for anime and Japanese-related releases.
+language: zh-CN
+type: public
+links:
+  - https://acg.rip/
+caps:
+  categories:
+    1: TV
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+search:
+  paths:
+    - path: /
+  inputs:
+    term: "{{ .Keywords }}"
+  rows:
+    selector: "tbody tr"
+  fields:
+    title:
+      selector: "td.title > span.title a"
+    details:
+      selector: "td.title > span.title a"
+      attribute: href
+    download:
+      selector: "td.action a"
+      attribute: href
+    size:
+      selector: "td.size"
+    seeders:
+      text: 1
+    leechers:
+      text: 1
