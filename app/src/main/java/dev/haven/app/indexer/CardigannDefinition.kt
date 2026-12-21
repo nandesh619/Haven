@@ -28,8 +28,13 @@ data class CardigannDefinition(
     val searchHeaderNames: List<String> = emptyList(),
     val settingNames: List<String> = emptyList(),
     val requiresLogin: Boolean = false,
-    val keywordFilters: List<Map<String, Any?>> = emptyList()
+    val keywordFilters: List<Map<String, Any?>> = emptyList(),
+    val categoryPaths: List<String> = emptyList()
 ) {
+    /** True when upstream category metadata explicitly includes Movies, TV, or XXX. */
+    val supportsRequestedMedia: Boolean
+        get() = categoryPaths.any { it == "Movies" || it.startsWith("Movies/") || it == "TV" || it.startsWith("TV/") || it == "XXX" || it.startsWith("XXX/") }
+ {
     /**
      * Features that actually prevent direct search execution right now.
      * Templated inputs/paths and simple JSON array selectors are already handled
@@ -107,6 +112,17 @@ class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINI
         val headers = (search["headers"] as? Map<*, *>).orEmpty().keys.mapNotNull { it?.toString() }.sorted()
         val settings = (root["settings"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.get("name")?.toString() }
         val hasLogin = root["login"] is Map<*, *>
+        val caps = root["caps"] as? Map<*, *>
+        val categoryPaths = buildList {
+            (caps?.get("categorymappings") as? List<*>).orEmpty().forEach { item ->
+                val category = (item as? Map<*, *>)?.get("cat")?.toString()?.trim()
+                if (!category.isNullOrBlank()) add(category)
+            }
+            (caps?.get("categories") as? Map<*, *>).orEmpty().values.forEach { value ->
+                val category = value?.toString()?.trim()
+                if (!category.isNullOrBlank()) add(category)
+            }
+        }.distinct()
         val unsupported = buildList {
             if (search["inputs"] !is Map<*, *> && search["inputs"] != null) add("non-map search inputs")
             if (search["rows"] != null && rowSelector == null && rowAttribute == null) add("rows without a selector or attribute")
@@ -126,7 +142,7 @@ class CardigannDefinitionParser(private val maxDefinitionBytes: Int = MAX_DEFINI
         }.distinct()
         return CardigannDefinition(id, name, string("description"), string("type", "unknown"), string("language", "en"),
             links, paths, inputs, rowSelector, fields, downloadSelectors, unsupported, responseTypes, rowAttribute,
-            headers, settings, hasLogin, keywordFilters)
+            headers, settings, hasLogin, keywordFilters, categoryPaths)
     }
 
     companion object {
