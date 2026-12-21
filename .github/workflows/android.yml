@@ -1,0 +1,41 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main, "spike/jlibtorrent-android", "feature/torrent-metadata-import", "feature/torrent-download-controls", "feature/persistent-downloads", "feature/foreground-download-service", "feature/multi-torrent", "feature/libretorrent-integration", "feature/prowlarr-integration", "feature/native-indexer-manager", "feature/standalone-search-hardening", "feature/cardigann-keyword-filters", "feature/haven-core-integration"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: haven-android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build and test
+        run: |
+          gradle testDebugUnitTest
+          gradle assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: haven-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
